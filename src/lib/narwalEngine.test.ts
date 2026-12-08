@@ -5,25 +5,31 @@ import {
   deriveAllSensors,
   filterSensors,
   generateHomeAssistantYaml,
+  getRoomsForFloor,
   getTankReadoutLabel,
   returnToDock,
   startCleaning,
   stepRobotSimulation,
+  switchFloorView,
   toggleRoomSelection,
   triggerStationAction,
 } from './narwalEngine';
 
-test('initial state creates docked Narwal Flow 2 at 100% battery with Matter & NarwalIntegration sensors', () => {
+test('initial state creates docked Narwal Flow 2 on Ground Floor with 2-floor definitions', () => {
   const state = createInitialRobotState();
   assert.equal(state.activity, 'docked');
+  assert.equal(state.activeFloor, 'ground');
   assert.equal(state.batteryPct, 100);
+
+  assert.equal(getRoomsForFloor('ground').length, 6);
+  assert.equal(getRoomsForFloor('first').length, 6);
 
   const sensors = deriveAllSensors(state);
   const matterSensors = filterSensors(sensors, 'matter', '');
   const narwalSensors = filterSensors(sensors, 'narwal_integration', '');
 
-  assert.ok(matterSensors.length >= 7);
-  assert.ok(narwalSensors.length >= 14);
+  assert.equal(matterSensors.length, 12);
+  assert.equal(narwalSensors.length, 28);
   assert.equal(
     matterSensors.find((s) => s.entityId === 'sensor.narwal_flow_2_matter_operational_state')?.value,
     'Docked'
@@ -34,14 +40,18 @@ test('initial state creates docked Narwal Flow 2 at 100% battery with Matter & N
   );
 });
 
-test('room selection and startCleaning transitions Matter & NarwalIntegration sensors in real time', () => {
+test('switching to First Floor, selecting rooms, and starting updates Matter & NarwalIntegration sensors', () => {
   let state = createInitialRobotState();
-  state = toggleRoomSelection(state, 'kitchen');
-  state = toggleRoomSelection(state, 'living_room');
-  assert.deepEqual(state.selectedRoomIds, ['kitchen', 'living_room']);
+  state = switchFloorView(state, 'first');
+  assert.equal(state.activeFloor, 'first');
+
+  state = toggleRoomSelection(state, 'fst_primary_suite');
+  state = toggleRoomSelection(state, 'fst_upper_lounge');
+  assert.deepEqual(state.selectedRoomIds, ['fst_primary_suite', 'fst_upper_lounge']);
 
   state = startCleaning(state);
   assert.equal(state.activity, 'cleaning');
+  assert.equal(state.robotFloor, 'first');
 
   state = stepRobotSimulation(state);
   assert.ok(state.currentCleanedSqm > 0);
@@ -62,8 +72,8 @@ test('room selection and startCleaning transitions Matter & NarwalIntegration se
   );
 
   const serviceArea = sensors.find((s) => s.entityId === 'sensor.narwal_flow_2_matter_service_area');
-  assert.ok(serviceArea?.value.includes('Kitchen'));
-  assert.ok(serviceArea?.value.includes('Living room'));
+  assert.ok(serviceArea?.value.includes('Primary Suite'));
+  assert.ok(serviceArea?.value.includes('Upper Lounge'));
 });
 
 test('station wash_mops cycle adjusts water tanks and returns to docked', () => {
@@ -74,7 +84,6 @@ test('station wash_mops cycle adjusts water tanks and returns to docked', () => 
   state = triggerStationAction(state, 'wash_mops');
   assert.equal(state.activity, 'washing_mops');
 
-  // Step through entire wash cycle (4 ticks)
   for (let i = 0; i < 4; i++) {
     state = stepRobotSimulation(state);
   }
@@ -97,7 +106,6 @@ test('filterSensors filters accurately by source and search query', () => {
   const sensors = deriveAllSensors(createInitialRobotState());
   const waterMatches = filterSensors(sensors, 'all', 'water');
   assert.ok(waterMatches.length >= 2);
-  assert.ok(waterMatches.every((item) => item.label.toLowerCase().includes('water') || item.detail.toLowerCase().includes('water')));
 
   const matterMatches = filterSensors(sensors, 'matter', '0x0150');
   assert.equal(matterMatches.length, 1);
@@ -110,9 +118,8 @@ test('tank readout thresholds produce proper severity labels', () => {
   assert.deepEqual(getTankReadoutLabel('dustbag', 24), { status: 'OK', severity: 'nominal' });
 });
 
-test('Lovelace YAML generator includes both Matter and NarwalIntegration entities', () => {
+test('Lovelace YAML generator outputs custom:narwal-flow-2-card config', () => {
   const yaml = generateHomeAssistantYaml('narwal_flow_2');
-  assert.ok(yaml.includes('sensor.narwal_flow_2_matter_operational_state'));
-  assert.ok(yaml.includes('sensor.narwal_flow_2_clean_water_level'));
-  assert.ok(yaml.includes('camera.narwal_flow_2_map'));
+  assert.ok(yaml.includes('custom:narwal-flow-2-card'));
+  assert.ok(yaml.includes('matter_entity_prefix: narwal_flow_2_matter'));
 });

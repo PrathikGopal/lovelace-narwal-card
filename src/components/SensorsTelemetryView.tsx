@@ -135,7 +135,7 @@ export const SensorsTelemetryView: React.FC<SensorsTelemetryViewProps> = ({
       </div>
 
       {/* Real-time Sensor Table / List */}
-      <div className="flex-1 max-h-[330px] overflow-y-auto ha-scroll divide-y divide-white/[0.07] pr-1">
+      <div className="flex-1 max-h-[435px] overflow-y-auto ha-scroll divide-y divide-white/[0.07] pr-1 pb-3">
         {visibleSensors.length === 0 ? (
           <div className="py-10 text-center text-xs text-stone-400">
             No entities match "{searchQuery}". Clear search to view all {allSensors.length} sensors.
@@ -169,8 +169,11 @@ export const SensorsTelemetryView: React.FC<SensorsTelemetryViewProps> = ({
                 </div>
               </div>
 
-              <div className="text-right shrink-0">
-                <div className={`font-mono text-xs font-semibold tabular-nums ${severityBadgeClass(sensor.severity)}`}>
+              <div className="text-right shrink-0 max-w-[165px]">
+                <div
+                  title={`${sensor.value}${sensor.unit ?? ''}`}
+                  className={`font-mono text-xs font-semibold tabular-nums truncate ${severityBadgeClass(sensor.severity)}`}
+                >
                   {sensor.value}
                   {sensor.unit ? sensor.unit : ''}
                 </div>

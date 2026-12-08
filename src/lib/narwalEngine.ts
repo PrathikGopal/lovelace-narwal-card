@@ -1,3 +1,4 @@
+export type FloorId = 'ground' | 'first';
 export type WorkMode = 'sweep' | 'mop' | 'sweep_and_mop' | 'mop_after_sweep';
 export type SuctionLevel = 'quiet' | 'standard' | 'strong' | 'max';
 export type MopHumidity = 'low' | 'normal' | 'high';
@@ -21,17 +22,26 @@ export type EntityPlatform =
   | 'select'
   | 'number'
   | 'button'
+  | 'switch'
   | 'camera';
+
+export interface FloorDefinition {
+  id: FloorId;
+  label: string;
+  shortLabel: string;
+  imagePath: string;
+  dockPos: { x: number; y: number };
+}
 
 export interface RoomDefinition {
   id: string;
+  floorId: FloorId;
   matterAreaId: number;
   name: string;
   areaSqm: number;
   floorType: 'hardwood' | 'tile' | 'carpet';
-  /** SVG layout coordinates inside a 560x320 floorplan viewBox */
-  rect: { x: number; y: number; w: number; h: number };
-  labelPos: { x: number; y: number };
+  /** Percentage coordinates (0-100) over the floorplan canvas */
+  pinPos: { x: number; y: number };
   waypoints: Array<{ x: number; y: number }>;
 }
 
@@ -52,13 +62,21 @@ export interface TankState {
 
 export interface NarwalRobotState {
   activity: VacuumActivity;
+  activeFloor: FloorId;
+  robotFloor: FloorId;
   batteryPct: number;
   workMode: WorkMode;
+  freoMindMode: boolean;
   suction: SuctionLevel;
   mopHumidity: MopHumidity;
   cleaningPasses: number;
   dndEnabled: boolean;
   dndSchedule: string;
+  dockLightOn: boolean;
+  dryDisinfectBagOn: boolean;
+  dryDisinfectBinOn: boolean;
+  rebootCount: number;
+  uptimeDays: number;
   selectedRoomIds: string[];
   activeRoomIndex: number;
   taskProgressPct: number;
@@ -91,165 +109,243 @@ export interface SensorEntityItem {
   availableInMatter: boolean;
 }
 
+export const FLOOR_DEFINITIONS: Record<FloorId, FloorDefinition> = {
+  ground: {
+    id: 'ground',
+    label: 'Ground Floor',
+    shortLabel: 'Ground',
+    imagePath: '/assets/aistudio/gnd_floor_bfcf8ea3.png',
+    dockPos: { x: 47, y: 40 },
+  },
+  first: {
+    id: 'first',
+    label: 'First Floor',
+    shortLabel: 'First',
+    imagePath: '/assets/aistudio/first_floor_ec841718.png',
+    dockPos: { x: 43, y: 39 },
+  },
+};
+
 export const FLOORPLAN_ROOMS: RoomDefinition[] = [
+  // --- GROUND FLOOR (gnd_floor_bfcf8ea3.png) ---
   {
-    id: 'bedroom',
+    id: 'gnd_living',
+    floorId: 'ground',
     matterAreaId: 101,
-    name: 'Bedroom',
+    name: 'Living Room',
+    areaSqm: 28,
+    floorType: 'tile',
+    pinPos: { x: 58, y: 35 },
+    waypoints: [
+      { x: 48, y: 28 },
+      { x: 56, y: 34 },
+      { x: 50, y: 42 },
+      { x: 45, y: 35 },
+    ],
+  },
+  {
+    id: 'gnd_kitchen_dining',
+    floorId: 'ground',
+    matterAreaId: 102,
+    name: 'Kitchen & Dining',
+    areaSqm: 22,
+    floorType: 'tile',
+    pinPos: { x: 57, y: 66 },
+    waypoints: [
+      { x: 50, y: 58 },
+      { x: 60, y: 64 },
+      { x: 56, y: 74 },
+      { x: 48, y: 68 },
+    ],
+  },
+  {
+    id: 'gnd_north_bedroom',
+    floorId: 'ground',
+    matterAreaId: 103,
+    name: 'North Bedroom',
     areaSqm: 16,
     floorType: 'hardwood',
-    rect: { x: 24, y: 20, w: 120, h: 126 },
-    labelPos: { x: 84, y: 112 },
+    pinPos: { x: 25, y: 31 },
     waypoints: [
-      { x: 52, y: 50 },
-      { x: 118, y: 50 },
-      { x: 118, y: 120 },
-      { x: 52, y: 120 },
+      { x: 21, y: 28 },
+      { x: 29, y: 29 },
+      { x: 27, y: 36 },
+      { x: 20, y: 34 },
     ],
   },
   {
-    id: 'kids_room',
-    matterAreaId: 102,
-    name: 'Kids room',
-    areaSqm: 11,
-    floorType: 'hardwood',
-    rect: { x: 148, y: 20, w: 108, h: 126 },
-    labelPos: { x: 202, y: 92 },
-    waypoints: [
-      { x: 170, y: 48 },
-      { x: 234, y: 48 },
-      { x: 234, y: 120 },
-      { x: 170, y: 120 },
-    ],
-  },
-  {
-    id: 'office',
-    matterAreaId: 103,
-    name: 'Office',
-    areaSqm: 14,
-    floorType: 'hardwood',
-    rect: { x: 260, y: 20, w: 168, h: 110 },
-    labelPos: { x: 344, y: 74 },
-    waypoints: [
-      { x: 288, y: 46 },
-      { x: 402, y: 46 },
-      { x: 402, y: 104 },
-      { x: 288, y: 104 },
-    ],
-  },
-  {
-    id: 'hallway',
+    id: 'gnd_south_bedroom',
+    floorId: 'ground',
     matterAreaId: 104,
-    name: 'Hallway',
+    name: 'South Bedroom',
+    areaSqm: 19,
+    floorType: 'hardwood',
+    pinPos: { x: 31, y: 72 },
+    waypoints: [
+      { x: 26, y: 66 },
+      { x: 36, y: 71 },
+      { x: 33, y: 80 },
+      { x: 25, y: 75 },
+    ],
+  },
+  {
+    id: 'gnd_bathroom',
+    floorId: 'ground',
+    matterAreaId: 105,
+    name: 'Ground Bath',
     areaSqm: 7,
     floorType: 'tile',
-    rect: { x: 148, y: 150, w: 236, h: 42 },
-    labelPos: { x: 294, y: 171 },
+    pinPos: { x: 24, y: 52 },
     waypoints: [
-      { x: 172, y: 171 },
-      { x: 364, y: 171 },
+      { x: 21, y: 49 },
+      { x: 28, y: 53 },
+      { x: 24, y: 57 },
     ],
   },
   {
-    id: 'living_room',
-    matterAreaId: 105,
-    name: 'Living room',
-    areaSqm: 22,
-    floorType: 'hardwood',
-    rect: { x: 24, y: 150, w: 224, h: 148 },
-    labelPos: { x: 132, y: 244 },
-    waypoints: [
-      { x: 56, y: 186 },
-      { x: 214, y: 186 },
-      { x: 214, y: 274 },
-      { x: 56, y: 274 },
-    ],
-  },
-  {
-    id: 'dining',
+    id: 'gnd_foyer_utility',
+    floorId: 'ground',
     matterAreaId: 106,
-    name: 'Dining',
-    areaSqm: 15,
+    name: 'Foyer & Utility',
+    areaSqm: 18,
+    floorType: 'tile',
+    pinPos: { x: 78, y: 55 },
+    waypoints: [
+      { x: 74, y: 46 },
+      { x: 82, y: 54 },
+      { x: 77, y: 65 },
+      { x: 71, y: 56 },
+    ],
+  },
+
+  // --- FIRST FLOOR (first_floor_ec841718.png) ---
+  {
+    id: 'fst_primary_suite',
+    floorId: 'first',
+    matterAreaId: 201,
+    name: 'Primary Suite',
+    areaSqm: 26,
     floorType: 'hardwood',
-    rect: { x: 252, y: 196, w: 132, h: 102 },
-    labelPos: { x: 318, y: 216 },
+    pinPos: { x: 48, y: 67 },
     waypoints: [
-      { x: 278, y: 220 },
-      { x: 362, y: 220 },
-      { x: 362, y: 276 },
-      { x: 278, y: 276 },
+      { x: 41, y: 60 },
+      { x: 54, y: 66 },
+      { x: 49, y: 77 },
+      { x: 39, y: 69 },
     ],
   },
   {
-    id: 'bathroom',
-    matterAreaId: 107,
-    name: 'Bathroom',
-    areaSqm: 6,
-    floorType: 'tile',
-    rect: { x: 388, y: 134, w: 92, h: 86 },
-    labelPos: { x: 434, y: 182 },
+    id: 'fst_corridor',
+    floorId: 'first',
+    matterAreaId: 202,
+    name: 'Upper Corridor',
+    areaSqm: 11,
+    floorType: 'hardwood',
+    pinPos: { x: 50, y: 41 },
     waypoints: [
-      { x: 412, y: 158 },
-      { x: 458, y: 158 },
-      { x: 458, y: 202 },
+      { x: 38, y: 35 },
+      { x: 48, y: 43 },
+      { x: 55, y: 49 },
     ],
   },
   {
-    id: 'kitchen',
-    matterAreaId: 108,
-    name: 'Kitchen',
-    areaSqm: 12,
+    id: 'fst_upper_lounge',
+    floorId: 'first',
+    matterAreaId: 203,
+    name: 'Upper Lounge',
+    areaSqm: 21,
     floorType: 'tile',
-    rect: { x: 388, y: 224, w: 92, h: 74 },
-    labelPos: { x: 434, y: 262 },
+    pinPos: { x: 73, y: 26 },
     waypoints: [
-      { x: 412, y: 246 },
-      { x: 458, y: 246 },
-      { x: 458, y: 278 },
+      { x: 67, y: 23 },
+      { x: 79, y: 24 },
+      { x: 76, y: 33 },
+      { x: 66, y: 30 },
     ],
   },
   {
-    id: 'laundry',
-    matterAreaId: 109,
-    name: 'Laundry',
-    areaSqm: 5,
-    floorType: 'tile',
-    rect: { x: 484, y: 134, w: 52, h: 164 },
-    labelPos: { x: 510, y: 214 },
+    id: 'fst_east_study',
+    floorId: 'first',
+    matterAreaId: 204,
+    name: 'East Study',
+    areaSqm: 14,
+    floorType: 'hardwood',
+    pinPos: { x: 74, y: 48 },
     waypoints: [
-      { x: 510, y: 162 },
-      { x: 510, y: 274 },
+      { x: 68, y: 41 },
+      { x: 77, y: 46 },
+      { x: 71, y: 52 },
+    ],
+  },
+  {
+    id: 'fst_ensuite_bath',
+    floorId: 'first',
+    matterAreaId: 205,
+    name: 'Ensuite Bath',
+    areaSqm: 8,
+    floorType: 'tile',
+    pinPos: { x: 25, y: 34 },
+    waypoints: [
+      { x: 26, y: 36 },
+      { x: 32, y: 41 },
+      { x: 28, y: 44 },
+    ],
+  },
+  {
+    id: 'fst_closet',
+    floorId: 'first',
+    matterAreaId: 206,
+    name: 'Walk-in Closet',
+    areaSqm: 9,
+    floorType: 'hardwood',
+    pinPos: { x: 20, y: 50 },
+    waypoints: [
+      { x: 18, y: 48 },
+      { x: 24, y: 53 },
+      { x: 20, y: 56 },
     ],
   },
 ];
 
-export const DOCK_COORDINATES = { x: 204, y: 282 };
+export const DOCK_COORDINATES = FLOOR_DEFINITIONS.ground.dockPos;
+
+export function getRoomsForFloor(floorId: FloorId): RoomDefinition[] {
+  return FLOORPLAN_ROOMS.filter((room) => room.floorId === floorId);
+}
 
 export function createInitialRobotState(nowIso = '2026-12-08T12:35:00.000Z'): NarwalRobotState {
   return {
     activity: 'docked',
+    activeFloor: 'ground',
+    robotFloor: 'ground',
     batteryPct: 100,
     workMode: 'sweep_and_mop',
+    freoMindMode: true,
     suction: 'standard',
     mopHumidity: 'normal',
     cleaningPasses: 1,
     dndEnabled: true,
     dndSchedule: '22:00–08:00',
+    dockLightOn: false,
+    dryDisinfectBagOn: true,
+    dryDisinfectBinOn: true,
+    rebootCount: 31,
+    uptimeDays: 3,
     selectedRoomIds: [],
     activeRoomIndex: 0,
     taskProgressPct: 0,
     currentCleanMinutes: 0,
     currentCleanedSqm: 0,
-    lastCleanMinutes: 20,
-    lastCleanedSqm: 13,
+    lastCleanMinutes: 24,
+    lastCleanedSqm: 34,
     lastCleanResult: 'Completed · 100%',
-    robotPos: { ...DOCK_COORDINATES },
+    robotPos: { ...FLOOR_DEFINITIONS.ground.dockPos },
     trail: [],
     stationCycleTicksRemaining: 0,
     tanks: {
       cleanWaterPct: 84,
       dirtyWaterPct: 18,
-      detergentPct: 76,
+      detergentPct: 100,
       dustBagUsedPct: 24,
     },
     consumables: {
@@ -265,6 +361,16 @@ export function createInitialRobotState(nowIso = '2026-12-08T12:35:00.000Z'): Na
   };
 }
 
+export function switchFloorView(state: NarwalRobotState, floorId: FloorId): NarwalRobotState {
+  if (state.activeFloor === floorId) {
+    return state;
+  }
+  return {
+    ...state,
+    activeFloor: floorId,
+  };
+}
+
 export function formatWorkModeLabel(mode: WorkMode): string {
   switch (mode) {
     case 'sweep':
@@ -272,9 +378,9 @@ export function formatWorkModeLabel(mode: WorkMode): string {
     case 'mop':
       return 'Mop';
     case 'sweep_and_mop':
-      return 'Sweep and mop';
+      return 'Sweep & Mop';
     case 'mop_after_sweep':
-      return 'Mop after sweep';
+      return 'Mop After Sweep';
   }
 }
 
@@ -302,23 +408,28 @@ export function formatActivityHeading(activity: VacuumActivity): string {
     case 'returning':
       return 'Returning';
     case 'washing_mops':
-      return 'Washing';
+      return 'Washing Mops';
     case 'drying_mops':
-      return 'Drying';
+      return 'Drying Mops';
     case 'emptying_bin':
-      return 'Emptying';
+      return 'Emptying Bin';
     case 'error':
       return 'Attention';
   }
 }
 
 export function getTargetRooms(state: NarwalRobotState): RoomDefinition[] {
+  const floorRooms = getRoomsForFloor(state.activeFloor);
   if (state.selectedRoomIds.length === 0) {
-    return FLOORPLAN_ROOMS;
+    return floorRooms;
   }
   const selectedSet = new Set(state.selectedRoomIds);
-  const filtered = FLOORPLAN_ROOMS.filter((room) => selectedSet.has(room.id));
-  return filtered.length > 0 ? filtered : FLOORPLAN_ROOMS;
+  const selectedOnFloor = floorRooms.filter((room) => selectedSet.has(room.id));
+  if (selectedOnFloor.length > 0) {
+    return selectedOnFloor;
+  }
+  const anySelected = FLOORPLAN_ROOMS.filter((room) => selectedSet.has(room.id));
+  return anySelected.length > 0 ? anySelected : floorRooms;
 }
 
 export function toggleRoomSelection(state: NarwalRobotState, roomId: string): NarwalRobotState {
@@ -342,18 +453,22 @@ export function startCleaning(state: NarwalRobotState, nowIso = new Date().toISO
   }
 
   const targetRooms = getTargetRooms(state);
-  const firstWaypoint = targetRooms[0]?.waypoints[0] ?? { ...DOCK_COORDINATES };
+  const targetFloor = targetRooms[0]?.floorId ?? state.activeFloor;
+  const dockStart = FLOOR_DEFINITIONS[targetFloor].dockPos;
+  const firstWaypoint = targetRooms[0]?.waypoints[0] ?? { ...dockStart };
 
   return {
     ...state,
     activity: 'cleaning',
+    robotFloor: targetFloor,
+    activeFloor: targetFloor,
     activeRoomIndex: 0,
     taskProgressPct: 4,
     currentCleanMinutes: 1,
     currentCleanedSqm: 1,
     stationCycleTicksRemaining: 0,
     robotPos: { ...firstWaypoint },
-    trail: [{ ...DOCK_COORDINATES }, { ...firstWaypoint }],
+    trail: [{ ...dockStart }, { ...firstWaypoint }],
     errorMessage: null,
     lastUpdatedIso: nowIso,
   };
@@ -397,7 +512,8 @@ export function triggerStationAction(
   return {
     ...state,
     activity: activityMap[action],
-    robotPos: { ...DOCK_COORDINATES },
+    robotFloor: 'ground',
+    robotPos: { ...FLOOR_DEFINITIONS.ground.dockPos },
     trail: [],
     stationCycleTicksRemaining: action === 'dry_mops' ? 5 : 4,
     errorMessage: null,
@@ -423,11 +539,13 @@ export function stepRobotSimulation(
 
   if (state.activity === 'returning') {
     const remaining = Math.max(0, state.stationCycleTicksRemaining - 1);
+    const dockTarget = FLOOR_DEFINITIONS[state.robotFloor].dockPos;
     if (remaining === 0) {
       return {
         ...state,
         activity: 'docked',
-        robotPos: { ...DOCK_COORDINATES },
+        robotFloor: 'ground',
+        robotPos: { ...FLOOR_DEFINITIONS.ground.dockPos },
         trail: [],
         taskProgressPct: 0,
         lastCleanMinutes: Math.max(state.lastCleanMinutes, state.currentCleanMinutes),
@@ -438,8 +556,8 @@ export function stepRobotSimulation(
       };
     }
     const midPos = {
-      x: Math.round((state.robotPos.x + DOCK_COORDINATES.x) / 2),
-      y: Math.round((state.robotPos.y + DOCK_COORDINATES.y) / 2),
+      x: Math.round((state.robotPos.x + dockTarget.x) / 2),
+      y: Math.round((state.robotPos.y + dockTarget.y) / 2),
     };
     return {
       ...state,
@@ -565,6 +683,12 @@ export function getMatterOperationalState(activity: VacuumActivity): string {
 }
 
 export function getMatterCleanModeLabel(state: NarwalRobotState): string {
+  if (state.freoMindMode && state.workMode === 'sweep') {
+    return 'Freo Mind Vac';
+  }
+  if (state.freoMindMode && state.workMode === 'sweep_and_mop') {
+    return 'Freo Mind Vac & Mop';
+  }
   if (state.workMode === 'mop') {
     return 'Mop Only';
   }
@@ -578,14 +702,19 @@ export function getMatterCleanModeLabel(state: NarwalRobotState): string {
 }
 
 export function getCurrentRoomName(state: NarwalRobotState): string {
-  if (state.activity === 'docked' || state.activity === 'washing_mops' || state.activity === 'drying_mops' || state.activity === 'emptying_bin') {
-    return 'Base Station';
+  if (
+    state.activity === 'docked' ||
+    state.activity === 'washing_mops' ||
+    state.activity === 'drying_mops' ||
+    state.activity === 'emptying_bin'
+  ) {
+    return 'Base Station (Ground)';
   }
   if (state.activity === 'returning') {
     return 'Returning to Dock';
   }
   const targetRooms = getTargetRooms(state);
-  return targetRooms[state.activeRoomIndex]?.name ?? 'Living room';
+  return targetRooms[state.activeRoomIndex]?.name ?? 'Living Room';
 }
 
 export function getTankReadoutLabel(kind: 'dirty' | 'clean' | 'detergent' | 'dustbag', pct: number): {
@@ -640,9 +769,10 @@ export function deriveAllSensors(state: NarwalRobotState): SensorEntityItem[] {
             ? 'Charging Robot'
             : 'Standby';
 
+  const floorLabel = FLOOR_DEFINITIONS[state.activeFloor].label;
   const matterSelectedAreas =
     state.selectedRoomIds.length === 0
-      ? 'All 9 Areas'
+      ? `All ${floorLabel} (${getRoomsForFloor(state.activeFloor).length})`
       : targetRooms.map((r) => `${r.name} (#${r.matterAreaId})`).join(', ');
 
   return [
@@ -704,7 +834,7 @@ export function deriveAllSensors(state: NarwalRobotState): SensorEntityItem[] {
       platform: 'sensor',
       clusterOrTransport: 'Cluster: ServiceArea (0x0150)',
       severity: state.selectedRoomIds.length > 0 ? 'active' : 'nominal',
-      detail: `CurrentArea: ${currentRoom} · Maps directly to HA Areas`,
+      detail: `CurrentArea: ${currentRoom} · Maps Ground & First Floor Areas`,
       availableInMatter: true,
     },
     {
@@ -736,12 +866,60 @@ export function deriveAllSensors(state: NarwalRobotState): SensorEntityItem[] {
       id: 'matter-op-error',
       entityId: 'sensor.narwal_flow_2_matter_operational_error',
       label: 'Operational Error',
-      value: state.errorMessage ?? 'NoError (0x00)',
+      value: state.errorMessage ?? 'No error',
       source: 'matter',
       platform: 'sensor',
       clusterOrTransport: 'Cluster: OperationalState.Error',
       severity: state.errorMessage ? 'alert' : 'nominal',
       detail: 'Standard Matter RVC fault codes (stuck, tank empty, dustbin)',
+      availableInMatter: true,
+    },
+    {
+      id: 'matter-identify',
+      entityId: 'button.narwal_flow_2_matter_identify',
+      label: 'Identify Chime',
+      value: state.locatePulseCount > 0 ? `Pinged (${state.locatePulseCount})` : 'Ready',
+      source: 'matter',
+      platform: 'button',
+      clusterOrTransport: 'Cluster: Identify (0x0003)',
+      severity: 'nominal',
+      detail: 'Flow 2 (3163) Matter Identify button for audible chime',
+      availableInMatter: true,
+    },
+    {
+      id: 'matter-hw-faults',
+      entityId: 'sensor.narwal_flow_2_matter_hardware_faults',
+      label: 'Hardware Faults',
+      value: 'OK',
+      source: 'matter',
+      platform: 'sensor',
+      clusterOrTransport: 'GeneralDiagnostics (0x0033)',
+      severity: 'nominal',
+      detail: 'FW 1.1.3 · HW 27.00.00.00 · SN YXCAAM264PXB05N0762',
+      availableInMatter: true,
+    },
+    {
+      id: 'matter-net-faults',
+      entityId: 'sensor.narwal_flow_2_matter_network_faults',
+      label: 'Network & Radio Faults',
+      value: 'OK',
+      source: 'matter',
+      platform: 'sensor',
+      clusterOrTransport: 'GeneralDiagnostics (0x0033)',
+      severity: 'nominal',
+      detail: 'Zero packet drop or Wi-Fi Matter session disconnects',
+      availableInMatter: true,
+    },
+    {
+      id: 'matter-uptime',
+      entityId: 'sensor.narwal_flow_2_matter_uptime',
+      label: 'Device Uptime / Reboots',
+      value: `${state.uptimeDays}d (${state.rebootCount} reboots)`,
+      source: 'matter',
+      platform: 'sensor',
+      clusterOrTransport: 'GeneralDiagnostics (0x0033)',
+      severity: 'nominal',
+      detail: 'Continuous Matter fabric uptime & boot telemetry',
       availableInMatter: true,
     },
 
@@ -761,13 +939,13 @@ export function deriveAllSensors(state: NarwalRobotState): SensorEntityItem[] {
     {
       id: 'ni-camera-map',
       entityId: 'camera.narwal_flow_2_map',
-      label: 'Live Floorplan Map Stream',
-      value: state.activity === 'cleaning' ? 'Streaming Path' : 'Synced · 9 Rooms',
+      label: 'Multi-Floor Map Stream',
+      value: `${FLOOR_DEFINITIONS[state.robotFloor].label} · ${state.activity === 'cleaning' ? 'Streaming' : 'Synced'}`,
       source: 'narwal_integration',
       platform: 'camera',
       clusterOrTransport: 'Local WS :9002 · Binary Map',
       severity: state.activity === 'cleaning' ? 'active' : 'nominal',
-      detail: 'High-res room boundaries, dock pin, live pose & driven path',
+      detail: '2-floor 3D map boundaries, dock pin, live pose & driven trail',
       availableInMatter: false,
     },
     {
@@ -779,7 +957,7 @@ export function deriveAllSensors(state: NarwalRobotState): SensorEntityItem[] {
       platform: 'sensor',
       clusterOrTransport: 'Local WS :9002 · Segment ID',
       severity: state.activity === 'cleaning' ? 'active' : 'nominal',
-      detail: 'Real-time segment telemetry during multi-room missions',
+      detail: 'Real-time segment telemetry across Ground & First Floors',
       availableInMatter: true,
     },
     {
@@ -828,14 +1006,14 @@ export function deriveAllSensors(state: NarwalRobotState): SensorEntityItem[] {
       value: baseStationStatus,
       source: 'narwal_integration',
       platform: 'sensor',
-      clusterOrTransport: 'Local WS :9002 · Dock State',
+      clusterOrTransport: 'Local WS :9002 · Flow 2 Dock',
       severity:
         state.activity === 'washing_mops' ||
         state.activity === 'drying_mops' ||
         state.activity === 'emptying_bin'
           ? 'active'
           : 'nominal',
-      detail: 'Tracks FlowWash dock mop wash, 45°C drying & bin auto-empty',
+      detail: 'Flow 2 Dock (FW v01.10.31.07) wash, dry & dustbin cycles',
       availableInMatter: false,
     },
     {
@@ -848,26 +1026,26 @@ export function deriveAllSensors(state: NarwalRobotState): SensorEntityItem[] {
       platform: 'sensor',
       clusterOrTransport: 'Local WS :9002 · Dock Tank',
       severity: cleanWaterLow ? 'alert' : state.tanks.cleanWaterPct <= 30 ? 'warning' : 'nominal',
-      detail: 'Base station fresh water tank optical/float level',
+      detail: 'Flow 2 Dock fresh water reservoir (Diagnostic: OK)',
       availableInMatter: false,
     },
     {
-      id: 'ni-dirty-water',
+      id: 'ni-sewage-tank',
       entityId: 'sensor.narwal_flow_2_dirty_water_level',
-      label: 'Dirty Water Tank',
+      label: 'Sewage / Dirty Water Tank',
       value: `${state.tanks.dirtyWaterPct}`,
       unit: '%',
       source: 'narwal_integration',
       platform: 'sensor',
-      clusterOrTransport: 'Local WS :9002 · Dock Tank',
+      clusterOrTransport: 'Local WS :9002 · Sewage Tank',
       severity: dirtyWaterFull ? 'alert' : state.tanks.dirtyWaterPct >= 65 ? 'warning' : 'nominal',
-      detail: 'Base station wastewater recovery tank capacity',
+      detail: 'Flow 2 Dock wastewater recovery tank capacity',
       availableInMatter: false,
     },
     {
       id: 'ni-detergent',
       entityId: 'sensor.narwal_flow_2_detergent_level',
-      label: 'Detergent Cartridge',
+      label: 'Detergent Remaining',
       value: `${state.tanks.detergentPct}`,
       unit: '%',
       source: 'narwal_integration',
@@ -880,14 +1058,26 @@ export function deriveAllSensors(state: NarwalRobotState): SensorEntityItem[] {
     {
       id: 'ni-dust-bag',
       entityId: 'sensor.narwal_flow_2_dust_bag_level',
-      label: 'Dust Bag Usage',
+      label: 'Station Dust Bag',
       value: `${state.tanks.dustBagUsedPct}`,
       unit: '%',
       source: 'narwal_integration',
       platform: 'sensor',
       clusterOrTransport: 'Local WS :9002 · Dock Bag',
       severity: dustBagFull ? 'alert' : state.tanks.dustBagUsedPct >= 75 ? 'warning' : 'nominal',
-      detail: 'Base station disposable dust bag fill estimate',
+      detail: 'Flow 2 Dock station dust bag usage & health',
+      availableInMatter: false,
+    },
+    {
+      id: 'ni-dust-box',
+      entityId: 'sensor.narwal_flow_2_dust_box',
+      label: 'Onboard Dust Box',
+      value: 'OK',
+      source: 'narwal_integration',
+      platform: 'sensor',
+      clusterOrTransport: 'Local WS :9002 · Diagnostic',
+      severity: 'nominal',
+      detail: 'Robot onboard dustbin seated & ready',
       availableInMatter: false,
     },
     {
@@ -979,6 +1169,42 @@ export function deriveAllSensors(state: NarwalRobotState): SensorEntityItem[] {
       availableInMatter: false,
     },
     {
+      id: 'ni-switch-dock-light',
+      entityId: 'switch.narwal_flow_2_dock_light',
+      label: 'Dock Light',
+      value: state.dockLightOn ? 'on' : 'off',
+      source: 'narwal_integration',
+      platform: 'switch',
+      clusterOrTransport: 'Local WS :9002 · Dock Switch',
+      severity: state.dockLightOn ? 'active' : 'nominal',
+      detail: 'Controls Flow 2 Dock status strip & bay LED illumination',
+      availableInMatter: false,
+    },
+    {
+      id: 'ni-switch-disinfect-bag',
+      entityId: 'switch.narwal_flow_2_dry_and_disinfect_dock_bag',
+      label: 'Dry & Disinfect Dock Bag',
+      value: state.dryDisinfectBagOn ? 'on' : 'off',
+      source: 'narwal_integration',
+      platform: 'switch',
+      clusterOrTransport: 'Local WS :9002 · Dock Switch',
+      severity: state.dryDisinfectBagOn ? 'nominal' : 'warning',
+      detail: 'Auto-dry and sanitize base station dust bag after empty',
+      availableInMatter: false,
+    },
+    {
+      id: 'ni-switch-disinfect-bin',
+      entityId: 'switch.narwal_flow_2_dry_and_disinfect_dust_bin',
+      label: 'Dry & Disinfect Dust Bin',
+      value: state.dryDisinfectBinOn ? 'on' : 'off',
+      source: 'narwal_integration',
+      platform: 'switch',
+      clusterOrTransport: 'Local WS :9002 · Dock Switch',
+      severity: state.dryDisinfectBinOn ? 'nominal' : 'warning',
+      detail: 'Dries and sanitizes internal onboard dustbin chamber',
+      availableInMatter: false,
+    },
+    {
       id: 'ni-select-work-mode',
       entityId: 'select.narwal_flow_2_work_mode',
       label: 'Work Mode Selector',
@@ -987,7 +1213,7 @@ export function deriveAllSensors(state: NarwalRobotState): SensorEntityItem[] {
       platform: 'select',
       clusterOrTransport: 'Local WS :9002 · Select',
       severity: 'nominal',
-      detail: 'Sweep · Mop · Sweep and mop · Mop after sweep',
+      detail: 'Sweep · Mop · Sweep & Mop · Mop After Sweep',
       availableInMatter: false,
     },
     {
@@ -1016,24 +1242,24 @@ export function deriveAllSensors(state: NarwalRobotState): SensorEntityItem[] {
     },
     {
       id: 'ni-btn-wash',
-      entityId: 'button.narwal_flow_2_wash_mops',
-      label: 'Wash Roller Mop Action',
+      entityId: 'button.narwal_flow_2_wash_mop',
+      label: 'Wash Mop Action',
       value: state.activity === 'washing_mops' ? 'Running' : 'Ready',
       source: 'narwal_integration',
       platform: 'button',
-      clusterOrTransport: 'Local WS :9002 · Dock Button',
+      clusterOrTransport: 'Local WS :9002 · Dock Switch',
       severity: state.activity === 'washing_mops' ? 'active' : 'nominal',
-      detail: 'Triggers hot-water self-cleaning cycle on the base station',
+      detail: 'Triggers hot-water self-cleaning cycle on Flow 2 Dock',
       availableInMatter: false,
     },
     {
       id: 'ni-btn-dry',
-      entityId: 'button.narwal_flow_2_dry_mops',
+      entityId: 'button.narwal_flow_2_dry_mop',
       label: 'Dry Mop Action',
       value: state.activity === 'drying_mops' ? 'Running' : 'Ready',
       source: 'narwal_integration',
       platform: 'button',
-      clusterOrTransport: 'Local WS :9002 · Dock Button',
+      clusterOrTransport: 'Local WS :9002 · Dock Switch',
       severity: state.activity === 'drying_mops' ? 'active' : 'nominal',
       detail: 'Triggers 45°C warm air mop drying in dock',
       availableInMatter: false,
@@ -1045,9 +1271,9 @@ export function deriveAllSensors(state: NarwalRobotState): SensorEntityItem[] {
       value: state.activity === 'emptying_bin' ? 'Running' : 'Ready',
       source: 'narwal_integration',
       platform: 'button',
-      clusterOrTransport: 'Local WS :9002 · Dock Button',
+      clusterOrTransport: 'Local WS :9002 · Dock Switch',
       severity: state.activity === 'emptying_bin' ? 'active' : 'nominal',
-      detail: 'Evacuates onboard dustbin into base station bag',
+      detail: 'Evacuates onboard dustbin into Flow 2 Dock bag',
       availableInMatter: false,
     },
   ];
@@ -1077,55 +1303,14 @@ export function filterSensors(
 }
 
 export function generateHomeAssistantYaml(entityPrefix = 'narwal_flow_2'): string {
-  return `type: vertical-stack
-cards:
-  - type: custom:mushroom-vacuum-card
-    entity: vacuum.${entityPrefix}
-    name: Narwal Flow 2
-    icon_animation: true
-    commands:
-      - start_pause
-      - stop
-      - return_home
-      - locate
-  - type: entities
-    title: Narwal Flow 2 — Matter & Local WS Telemetry
-    show_header_toggle: false
-    entities:
-      - entity: sensor.${entityPrefix}_matter_operational_state
-        name: Matter OperationalState
-      - entity: sensor.${entityPrefix}_matter_run_mode
-        name: Matter RvcRunMode
-      - entity: sensor.${entityPrefix}_matter_clean_mode
-        name: Matter RvcCleanMode
-      - entity: sensor.${entityPrefix}_current_room
-        name: Current Room (NarwalIntegration)
-      - entity: sensor.${entityPrefix}_task_progress
-        name: Task Progress
-      - entity: sensor.${entityPrefix}_clean_water_level
-        name: Clean Water Tank
-      - entity: sensor.${entityPrefix}_dirty_water_level
-        name: Dirty Water Tank
-      - entity: sensor.${entityPrefix}_dust_bag_level
-        name: Dust Bag Usage
-      - entity: binary_sensor.${entityPrefix}_maintenance_required
-        name: Maintenance Alert
-  - type: horizontal-stack
-    cards:
-      - type: button
-        entity: button.${entityPrefix}_wash_mops
-        name: Wash Mops
-        icon: mdi:water-sync
-      - type: button
-        entity: button.${entityPrefix}_dry_mops
-        name: Dry Mops
-        icon: mdi:air-filter
-      - type: button
-        entity: button.${entityPrefix}_empty_dustbin
-        name: Empty Bin
-        icon: mdi:delete-empty
-  - type: picture-entity
-    entity: camera.${entityPrefix}_map
-    show_state: false
-    show_name: false`;
+  return `type: custom:narwal-flow-2-card
+name: Narwal Flow 2
+entity_prefix: ${entityPrefix}
+matter_entity_prefix: ${entityPrefix}_matter
+default_tab: map
+default_floor: ground
+ground_floor_image: /local/narwal-flow-2/gnd_floor.png
+first_floor_image: /local/narwal-flow-2/first_floor.png
+dnd_schedule: "22:00–08:00"
+show_camera_map: true`;
 }

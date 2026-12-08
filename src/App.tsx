@@ -1,15 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Map as MapIcon,
   Activity,
-  Navigation,
+  Bot,
   Heart,
+  Map as MapIcon,
   Moon,
-  Sparkles,
+  Navigation,
   SlidersHorizontal,
 } from 'lucide-react';
 import {
   ConsumablesState,
+  FLOOR_DEFINITIONS,
+  FloorId,
   NarwalRobotState,
   SuctionLevel,
   WorkMode,
@@ -22,6 +24,7 @@ import {
   startCleaning,
   stepRobotSimulation,
   stopRobot,
+  switchFloorView,
   toggleRoomSelection,
   triggerStationAction,
 } from './lib/narwalEngine';
@@ -32,23 +35,23 @@ import {
   loadSavedHaConfig,
   saveHaConfig,
 } from './lib/haClient';
-import { DockStationHero } from './components/DockStationHero';
-import { FloorplanMapView } from './components/FloorplanMapView';
+import { NarwalDockRobotHero } from './components/NarwalDockRobotHero';
+import { TwoFloorMapStage } from './components/TwoFloorMapStage';
 import { SensorsTelemetryView } from './components/SensorsTelemetryView';
 import { DriveRemoteView } from './components/DriveRemoteView';
 import { CareMaintenanceView } from './components/CareMaintenanceView';
 import { BottomControlDock } from './components/BottomControlDock';
 import { HaConnectModal } from './components/HaConnectModal';
 
-type RightPanelTab = 'map' | 'sensors' | 'drive' | 'care';
-type MobileTab = 'clean' | 'map' | 'sensors' | 'care';
+type RightTab = 'map' | 'sensors' | 'drive' | 'care';
+type MobileSection = 'clean' | 'map' | 'sensors' | 'care';
 
 export default function App() {
   const [robotState, setRobotState] = useState<NarwalRobotState>(() =>
     createInitialRobotState()
   );
-  const [rightTab, setRightTab] = useState<RightPanelTab>('map');
-  const [mobileTab, setMobileTab] = useState<MobileTab>('clean');
+  const [rightTab, setRightTab] = useState<RightTab>('map');
+  const [mobileSection, setMobileSection] = useState<MobileSection>('clean');
 
   const [haConfig, setHaConfig] = useState<HaConnectionConfig>(() =>
     loadSavedHaConfig()
@@ -82,7 +85,7 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [haConnected, robotState.activity, robotState.batteryPct]);
 
-  // Live Home Assistant polling when user connects a real HA instance
+  // Live Home Assistant polling when connected
   useEffect(() => {
     if (!haConnected || !haConfig.baseUrl || !haConfig.token) {
       return;
@@ -101,7 +104,9 @@ export default function App() {
           states[`sensor.${haConfig.matterEntityPrefix}_battery`];
         const cleanWaterEntity = states[`sensor.${prefix}_clean_water_level`];
         const dirtyWaterEntity = states[`sensor.${prefix}_dirty_water_level`];
-        const detergentEntity = states[`sensor.${prefix}_detergent_level`];
+        const detergentEntity =
+          states[`sensor.${prefix}_detergent_level`] ??
+          states[`sensor.${prefix}_detergent_remaining`];
         const dustBagEntity = states[`sensor.${prefix}_dust_bag_level`];
         const progressEntity = states[`sensor.${prefix}_task_progress`];
 
@@ -161,6 +166,10 @@ export default function App() {
     });
   };
 
+  const handleSwitchFloor = (floorId: FloorId) => {
+    setRobotState((prev) => switchFloorView(prev, floorId));
+  };
+
   const handleStartPause = () => {
     setRobotState((prev) => startCleaning(prev));
     const prefix = haConfig.entityPrefix || 'narwal_flow_2';
@@ -187,11 +196,28 @@ export default function App() {
     setRobotState((prev) => triggerStationAction(prev, action));
     const prefix = haConfig.entityPrefix || 'narwal_flow_2';
     const btnMap = {
-      wash_mops: `button.${prefix}_wash_mops`,
-      dry_mops: `button.${prefix}_dry_mops`,
+      wash_mops: `button.${prefix}_wash_mop`,
+      dry_mops: `button.${prefix}_dry_mop`,
       empty_bin: `button.${prefix}_empty_dustbin`,
     };
     dispatchHaServiceIfConnected('button', 'press', { entity_id: btnMap[action] });
+  };
+
+  const handleToggleSwitch = (which: 'dockLight' | 'disinfectBag' | 'disinfectBin') => {
+    const prefix = haConfig.entityPrefix || 'narwal_flow_2';
+    setRobotState((prev) => {
+      const next = { ...prev };
+      if (which === 'dockLight') next.dockLightOn = !prev.dockLightOn;
+      if (which === 'disinfectBag') next.dryDisinfectBagOn = !prev.dryDisinfectBagOn;
+      if (which === 'disinfectBin') next.dryDisinfectBinOn = !prev.dryDisinfectBinOn;
+      return next;
+    });
+    const entityMap = {
+      dockLight: `switch.${prefix}_dock_light`,
+      disinfectBag: `switch.${prefix}_dry_and_disinfect_dock_bag`,
+      disinfectBin: `switch.${prefix}_dry_and_disinfect_dust_bin`,
+    };
+    dispatchHaServiceIfConnected('switch', 'toggle', { entity_id: entityMap[which] });
   };
 
   const handleChangeMode = (mode: WorkMode) => {
@@ -210,6 +236,10 @@ export default function App() {
       entity_id: `vacuum.${prefix}`,
       fan_speed: formatSuctionLabel(suction),
     });
+  };
+
+  const handleToggleFreoMind = () => {
+    setRobotState((prev) => ({ ...prev, freoMindMode: !prev.freoMindMode }));
   };
 
   const handleToggleRoom = (roomId: string) => {
@@ -233,9 +263,10 @@ export default function App() {
     setRobotState((prev) => ({
       ...prev,
       activity: prev.activity === 'docked' ? 'paused' : prev.activity,
+      robotFloor: prev.activeFloor,
       robotPos: {
-        x: Math.max(30, Math.min(530, prev.robotPos.x + dx)),
-        y: Math.max(26, Math.min(294, prev.robotPos.y + dy)),
+        x: Math.max(14, Math.min(88, prev.robotPos.x + Math.round(dx / 3))),
+        y: Math.max(16, Math.min(86, prev.robotPos.y + Math.round(dy / 3))),
       },
     }));
   };
@@ -244,6 +275,7 @@ export default function App() {
     setRobotState((prev) => ({
       ...prev,
       activity: 'cleaning',
+      robotFloor: prev.activeFloor,
       taskProgressPct: Math.max(10, prev.taskProgressPct),
       currentCleanMinutes: Math.max(1, prev.currentCleanMinutes),
       currentCleanedSqm: Math.max(2, prev.currentCleanedSqm),
@@ -298,247 +330,208 @@ export default function App() {
     setHaError(null);
   };
 
-  const statusHeading = formatActivityHeading(robotState.activity);
   const currentRoom = getCurrentRoomName(robotState);
 
-  const batteryColorClass =
-    robotState.batteryPct <= 20
-      ? 'bg-red-400'
-      : robotState.batteryPct <= 45
-        ? 'bg-amber-400'
-        : 'bg-emerald-400';
-
-  const statusSubtitle =
-    robotState.activity === 'cleaning'
-      ? `${formatWorkModeLabel(robotState.workMode)} · ${formatSuctionLabel(robotState.suction)} suction · ${currentRoom}`
-      : robotState.activity === 'washing_mops'
-        ? 'Base station washing FlowWash roller mop'
-        : robotState.activity === 'drying_mops'
-          ? 'Base station 45°C warm-air drying'
-          : robotState.activity === 'emptying_bin'
-            ? 'Auto-emptying onboard dustbin into dock bag'
-            : `${formatWorkModeLabel(robotState.workMode)} · ${formatSuctionLabel(robotState.suction)} suction · Ready`;
-
   return (
-    <div className="min-h-screen w-full relative overflow-x-hidden flex flex-col justify-between bg-[#1a1410] text-stone-100">
-      {/* Warm Architectural Espresso & Hardwood Floor Ambient Backdrop */}
-      <div
-        className="fixed inset-0 pointer-events-none"
-        aria-hidden="true"
-        style={{
-          background:
-            'radial-gradient(circle at 22% 18%, rgba(120, 92, 62, 0.34) 0%, rgba(36, 28, 22, 0.92) 48%, rgba(20, 16, 13, 1) 100%)',
-        }}
-      />
-      {/* Floor horizon glow */}
-      <div
-        className="fixed inset-x-0 bottom-0 h-[36vh] pointer-events-none opacity-80"
-        aria-hidden="true"
-        style={{
-          background:
-            'linear-gradient(180deg, rgba(24,18,14,0) 0%, rgba(92,63,39,0.34) 36%, rgba(122,84,52,0.44) 100%)',
-        }}
-      />
+    <div
+      className="min-h-screen w-full text-stone-100 flex flex-col"
+      style={{
+        background:
+          'radial-gradient(ellipse 85% 55% at 50% 30%, rgba(72, 54, 38, 0.36) 0%, #161310 72%)',
+      }}
+    >
+      {/* Top 3-Zone Bar */}
+      <header className="w-full border-b border-white/[0.08] bg-black/25 backdrop-blur-xl">
+        <div className="max-w-[1380px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-6">
+          {/* Zone 1: Brand Wordmark */}
+          <span className="font-display text-base sm:text-lg font-semibold tracking-tight text-white whitespace-nowrap shrink-0">
+            Narwal Flow 2
+          </span>
 
-      {/* Main Home Assistant Card Canvas */}
-      <main className="relative z-10 w-full max-w-[1220px] mx-auto px-4 sm:px-8 pt-6 pb-28 md:pb-8 flex-1 flex flex-col justify-between gap-5">
-        {/* Top Status Header */}
-        <header className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="text-[11px] font-semibold tracking-[0.16em] text-stone-300/80 uppercase">
-              NARWAL FLOW 2
-            </div>
-
-            <div className="mt-1 flex items-center gap-2.5 sm:gap-3 flex-wrap">
-              <h1 className="font-display text-3xl sm:text-[44px] font-bold tracking-tight leading-none text-white">
-                {statusHeading}
-              </h1>
-              <span className="font-display text-3xl sm:text-[42px] font-light tracking-tight leading-none text-stone-200 tabular-nums">
-                {robotState.batteryPct}
-                <span className="text-xl sm:text-2xl ml-0.5 text-stone-300">%</span>
-              </span>
-
-              {/* Sleek Battery Glyph */}
-              <div
-                className="inline-flex items-center"
-                aria-label={`Battery ${robotState.batteryPct} percent`}
-              >
-                <div className="w-8 h-4 rounded-[5px] border border-white/40 p-0.5 flex items-center">
-                  <div
-                    className={`h-full rounded-[2px] transition-all duration-300 ${batteryColorClass}`}
-                    style={{ width: `${Math.max(8, robotState.batteryPct)}%` }}
-                  />
-                </div>
-                <div className="w-[3px] h-2 rounded-r-[2px] bg-white/45" />
-              </div>
-            </div>
-
-            <p className="mt-2 text-xs sm:text-sm text-stone-300/90">
-              {statusSubtitle}
-            </p>
+          {/* Zone 2: Quiet Telemetry Summary */}
+          <div className="hidden md:flex items-center gap-3.5 text-xs text-stone-300 tabular-nums whitespace-nowrap">
+            <span className="text-white font-medium">{currentRoom}</span>
+            <span aria-hidden="true" className="text-white/25">·</span>
+            <span>{FLOOR_DEFINITIONS[robotState.robotFloor].label}</span>
+            <span aria-hidden="true" className="text-white/25">·</span>
+            <span className="text-stone-400">
+              {robotState.freoMindMode ? 'Freo Mind · ' : ''}
+              {formatWorkModeLabel(robotState.workMode)} / {formatSuctionLabel(robotState.suction)}
+            </span>
           </div>
 
-          {/* Right Header Utility: Clean HA Connect & Card YAML trigger */}
-          <div className="flex items-center gap-2 self-start shrink-0">
-            <button
-              type="button"
-              onClick={() => setHaModalOpen(true)}
-              className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 rounded-full border border-white/15 bg-white/[0.08] hover:bg-white/[0.14] backdrop-blur-xl text-xs font-medium text-stone-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5 text-sky-300" />
-              <span className="hidden sm:inline">
-                {haConnected ? 'HA Live Connected' : 'HA Connect / YAML'}
-              </span>
-              <span className="sm:hidden">{haConnected ? 'HA Live' : 'HA / YAML'}</span>
-            </button>
-          </div>
-        </header>
-
-        {/* Desktop 2-Column Workspace (matches reference composition) */}
-        <div className="hidden md:grid md:grid-cols-[0.86fr_1.14fr] gap-6 items-stretch flex-1">
-          {/* Left Hero Dock & Tank Status */}
-          <section
-            aria-label="Narwal Flow 2 base station and tank status"
-            className="flex flex-col items-center justify-center py-2"
+          {/* Zone 3: Single Primary Action */}
+          <button
+            type="button"
+            onClick={() => setHaModalOpen(true)}
+            className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-white/15 bg-white/[0.08] hover:bg-white/[0.14] text-xs font-medium text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
           >
-            <DockStationHero
-              state={robotState}
-              onStationAction={handleStationAction}
-              onRefillTank={handleRefillTank}
-            />
-          </section>
-
-          {/* Right Frosted Glass Multi-View Panel */}
-          <section
-            aria-label="Floorplan map and sensor telemetry"
-            className="rounded-[28px] border border-white/15 bg-black/30 backdrop-blur-2xl p-4 sm:p-5 shadow-[0_24px_60px_rgba(0,0,0,0.45)] flex flex-col justify-between gap-4"
-          >
-            {/* Panel Header: Segmented Navigation + DND Toggle */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div
-                className="inline-flex items-center p-1 rounded-full bg-black/35 border border-white/12"
-                role="tablist"
-                aria-label="Dashboard detail view"
-              >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={rightTab === 'map'}
-                  onClick={() => setRightTab('map')}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-                    rightTab === 'map'
-                      ? 'bg-white/[0.2] text-white shadow-sm'
-                      : 'text-stone-300 hover:text-white'
-                  }`}
-                >
-                  <MapIcon className="w-3.5 h-3.5" />
-                  <span>Map</span>
-                </button>
-
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={rightTab === 'sensors'}
-                  onClick={() => setRightTab('sensors')}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-                    rightTab === 'sensors'
-                      ? 'bg-white/[0.2] text-white shadow-sm'
-                      : 'text-stone-300 hover:text-white'
-                  }`}
-                >
-                  <Activity className="w-3.5 h-3.5" />
-                  <span>Sensors</span>
-                </button>
-
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={rightTab === 'drive'}
-                  onClick={() => setRightTab('drive')}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-                    rightTab === 'drive'
-                      ? 'bg-white/[0.2] text-white shadow-sm'
-                      : 'text-stone-300 hover:text-white'
-                  }`}
-                >
-                  <Navigation className="w-3.5 h-3.5" />
-                  <span>Drive</span>
-                </button>
-
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={rightTab === 'care'}
-                  onClick={() => setRightTab('care')}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-                    rightTab === 'care'
-                      ? 'bg-white/[0.2] text-white shadow-sm'
-                      : 'text-stone-300 hover:text-white'
-                  }`}
-                >
-                  <Heart className="w-3.5 h-3.5" />
-                  <span>Care</span>
-                </button>
-              </div>
-
-              {/* DND Schedule Pill Toggle */}
-              <button
-                type="button"
-                onClick={() =>
-                  setRobotState((prev) => ({ ...prev, dndEnabled: !prev.dndEnabled }))
-                }
-                aria-pressed={robotState.dndEnabled}
-                title="Toggle Do Not Disturb schedule"
-                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border text-xs font-mono tabular-nums transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  robotState.dndEnabled
-                    ? 'bg-black/40 border-white/15 text-stone-100 hover:bg-black/55'
-                    : 'bg-white/[0.04] border-white/10 text-stone-400 hover:text-stone-200'
-                }`}
-              >
-                <Moon className="w-3.5 h-3.5 text-stone-300" />
-                <span>{robotState.dndSchedule}</span>
-              </button>
-            </div>
-
-            {/* Active Panel Body */}
-            <div className="flex-1 flex flex-col">
-              {rightTab === 'map' && (
-                <FloorplanMapView
-                  state={robotState}
-                  onToggleRoom={handleToggleRoom}
-                  onClearRooms={handleClearRooms}
-                  onLocateRobot={handleLocateRobot}
-                />
-              )}
-              {rightTab === 'sensors' && (
-                <SensorsTelemetryView state={robotState} haConnected={haConnected} />
-              )}
-              {rightTab === 'drive' && (
-                <DriveRemoteView
-                  state={robotState}
-                  onNudgeRobot={handleNudgeRobot}
-                  onLocate={handleLocateRobot}
-                  onSpotClean={handleSpotClean}
-                />
-              )}
-              {rightTab === 'care' && (
-                <CareMaintenanceView
-                  state={robotState}
-                  onResetConsumable={handleResetConsumable}
-                  onRefillTank={handleRefillTank}
-                />
-              )}
-            </div>
-          </section>
+            <SlidersHorizontal className="w-3.5 h-3.5 text-sky-300" />
+            <span>{haConnected ? 'HA Live Connected' : 'HA Connect / YAML'}</span>
+          </button>
         </div>
+      </header>
 
-        {/* Mobile Stacked View (matches mobile reference screenshot) */}
-        <div className="flex flex-col gap-4 md:hidden">
-          {mobileTab === 'clean' && (
-            <>
-              <DockStationHero
+      {/* Main Content Container */}
+      <main className="w-full max-w-[1380px] mx-auto px-4 sm:px-6 pt-5 pb-28 md:pb-8 flex-1 flex flex-col justify-center gap-4">
+        {/* Desktop Floating Apple Liquid Glass Card (Dock & Robot Left + Two-Floor Rooms Right + Bottom Control Pill) */}
+        <div className="hidden md:flex md:flex-col gap-5 liquid-shell rounded-[32px] border border-white/15 p-5 sm:p-6">
+          <div className="grid md:grid-cols-[0.86fr_1.14fr] gap-6 items-stretch">
+            {/* LEFT COLUMN: Narwal Flow 2 Dock with Cutaway Tank Windows & Robot Hero */}
+            <section aria-label="Narwal Flow 2 dock and robot status" className="flex flex-col">
+              <NarwalDockRobotHero
                 state={robotState}
                 onStationAction={handleStationAction}
+                onToggleSwitch={handleToggleSwitch}
+                onRefillTank={handleRefillTank}
+              />
+            </section>
+
+            {/* RIGHT COLUMN: Single Liquid Glass Panel for Two-Floor Rooms + Sensors / Drive / Care */}
+            <section
+              aria-label="Two-floor rooms and telemetry panel"
+              className="rounded-[24px] border border-white/15 liquid-panel p-4 sm:p-5 flex flex-col justify-between gap-4"
+            >
+              {/* Right Panel Top Pill Tabs + DND Schedule */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div
+                  className="inline-flex items-center p-1 rounded-full bg-black/35 border border-white/12"
+                  role="tablist"
+                  aria-label="Room map and sensor panels"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={rightTab === 'map'}
+                    onClick={() => setRightTab('map')}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      rightTab === 'map'
+                        ? 'bg-white/22 text-white shadow-sm'
+                        : 'text-stone-300 hover:text-white'
+                    }`}
+                  >
+                    <MapIcon className="w-3.5 h-3.5 text-sky-300" />
+                    <span>Map</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={rightTab === 'sensors'}
+                    onClick={() => setRightTab('sensors')}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      rightTab === 'sensors'
+                        ? 'bg-white/22 text-white shadow-sm'
+                        : 'text-stone-300 hover:text-white'
+                    }`}
+                  >
+                    <Activity className="w-3.5 h-3.5 text-emerald-300" />
+                    <span>Sensors</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={rightTab === 'drive'}
+                    onClick={() => setRightTab('drive')}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      rightTab === 'drive'
+                        ? 'bg-white/22 text-white shadow-sm'
+                        : 'text-stone-300 hover:text-white'
+                    }`}
+                  >
+                    <Navigation className="w-3.5 h-3.5" />
+                    <span>Drive</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={rightTab === 'care'}
+                    onClick={() => setRightTab('care')}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      rightTab === 'care'
+                        ? 'bg-white/22 text-white shadow-sm'
+                        : 'text-stone-300 hover:text-white'
+                    }`}
+                  >
+                    <Heart className="w-3.5 h-3.5" />
+                    <span>Care</span>
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setRobotState((prev) => ({ ...prev, dndEnabled: !prev.dndEnabled }))
+                  }
+                  aria-pressed={robotState.dndEnabled}
+                  title="Toggle Do Not Disturb schedule"
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border text-xs font-mono tabular-nums transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    robotState.dndEnabled
+                      ? 'bg-black/35 border-white/15 text-stone-100 hover:bg-black/50'
+                      : 'bg-white/[0.04] border-white/10 text-stone-400 hover:text-stone-200'
+                  }`}
+                >
+                  <Moon className="w-3.5 h-3.5 text-stone-200" />
+                  <span>{robotState.dndSchedule}</span>
+                </button>
+              </div>
+
+              {/* Active Right Tab Panel */}
+              <div className="flex-1 flex flex-col justify-center">
+                {rightTab === 'map' && (
+                  <TwoFloorMapStage
+                    state={robotState}
+                    embedded
+                    onSwitchFloor={handleSwitchFloor}
+                    onToggleRoom={handleToggleRoom}
+                    onClearRooms={handleClearRooms}
+                    onLocateRobot={handleLocateRobot}
+                  />
+                )}
+                {rightTab === 'sensors' && (
+                  <SensorsTelemetryView state={robotState} haConnected={haConnected} />
+                )}
+                {rightTab === 'drive' && (
+                  <DriveRemoteView
+                    state={robotState}
+                    onNudgeRobot={handleNudgeRobot}
+                    onLocate={handleLocateRobot}
+                    onSpotClean={handleSpotClean}
+                  />
+                )}
+                {rightTab === 'care' && (
+                  <CareMaintenanceView
+                    state={robotState}
+                    onResetConsumable={handleResetConsumable}
+                    onRefillTank={handleRefillTank}
+                  />
+                )}
+              </div>
+            </section>
+          </div>
+
+          {/* BOTTOM FULL-WIDTH LIQUID GLASS CONTROL DOCK */}
+          <BottomControlDock
+            state={robotState}
+            onStartPause={handleStartPause}
+            onStop={handleStop}
+            onReturnDock={handleReturnDock}
+            onChangeMode={handleChangeMode}
+            onChangeSuction={handleChangeSuction}
+            onToggleFreoMind={handleToggleFreoMind}
+          />
+        </div>
+
+        {/* Mobile Stacked Liquid Glass Views */}
+        <div className="flex flex-col gap-4 md:hidden">
+          {mobileSection === 'clean' && (
+            <div className="liquid-shell rounded-[28px] border border-white/15 p-4 flex flex-col gap-4">
+              <NarwalDockRobotHero
+                state={robotState}
+                onStationAction={handleStationAction}
+                onToggleSwitch={handleToggleSwitch}
                 onRefillTank={handleRefillTank}
               />
               <BottomControlDock
@@ -548,29 +541,29 @@ export default function App() {
                 onReturnDock={handleReturnDock}
                 onChangeMode={handleChangeMode}
                 onChangeSuction={handleChangeSuction}
-              />
-            </>
-          )}
-
-          {mobileTab === 'map' && (
-            <div className="rounded-[24px] border border-white/15 bg-black/30 backdrop-blur-2xl p-4">
-              <FloorplanMapView
-                state={robotState}
-                onToggleRoom={handleToggleRoom}
-                onClearRooms={handleClearRooms}
-                onLocateRobot={handleLocateRobot}
+                onToggleFreoMind={handleToggleFreoMind}
               />
             </div>
           )}
 
-          {mobileTab === 'sensors' && (
-            <div className="rounded-[24px] border border-white/15 bg-black/30 backdrop-blur-2xl p-4">
+          {mobileSection === 'map' && (
+            <TwoFloorMapStage
+              state={robotState}
+              onSwitchFloor={handleSwitchFloor}
+              onToggleRoom={handleToggleRoom}
+              onClearRooms={handleClearRooms}
+              onLocateRobot={handleLocateRobot}
+            />
+          )}
+
+          {mobileSection === 'sensors' && (
+            <div className="rounded-[24px] border border-white/15 liquid-panel p-4">
               <SensorsTelemetryView state={robotState} haConnected={haConnected} />
             </div>
           )}
 
-          {mobileTab === 'care' && (
-            <div className="rounded-[24px] border border-white/15 bg-black/30 backdrop-blur-2xl p-4">
+          {mobileSection === 'care' && (
+            <div className="rounded-[24px] border border-white/15 liquid-panel p-4">
               <CareMaintenanceView
                 state={robotState}
                 onResetConsumable={handleResetConsumable}
@@ -579,41 +572,29 @@ export default function App() {
             </div>
           )}
         </div>
-
-        {/* Desktop Unified Bottom Control Dock */}
-        <div className="hidden md:block">
-          <BottomControlDock
-            state={robotState}
-            onStartPause={handleStartPause}
-            onStop={handleStop}
-            onReturnDock={handleReturnDock}
-            onChangeMode={handleChangeMode}
-            onChangeSuction={handleChangeSuction}
-          />
-        </div>
       </main>
 
-      {/* Mobile Compact Bottom Tab Navigation (<= 64px height, <= 15% cap) */}
+      {/* Mobile Bottom Liquid Glass Navigation Pill */}
       <nav
         aria-label="Mobile sections"
-        className="md:hidden fixed bottom-3 inset-x-4 z-30 rounded-full border border-white/15 bg-stone-900/85 backdrop-blur-2xl p-1 flex items-center justify-around shadow-2xl"
+        className="md:hidden fixed bottom-3 inset-x-4 z-30 rounded-full border border-white/15 liquid-pill p-1 flex items-center justify-around shadow-2xl"
       >
         <button
           type="button"
-          onClick={() => setMobileTab('clean')}
+          onClick={() => setMobileSection('clean')}
           className={`flex-1 py-1.5 rounded-full flex flex-col items-center gap-0.5 text-[10px] font-medium transition-colors cursor-pointer ${
-            mobileTab === 'clean' ? 'bg-white/20 text-white' : 'text-stone-300'
+            mobileSection === 'clean' ? 'bg-white/22 text-white' : 'text-stone-300'
           }`}
         >
-          <Sparkles className="w-3.5 h-3.5" />
+          <Bot className="w-3.5 h-3.5" />
           <span>Clean</span>
         </button>
 
         <button
           type="button"
-          onClick={() => setMobileTab('map')}
+          onClick={() => setMobileSection('map')}
           className={`flex-1 py-1.5 rounded-full flex flex-col items-center gap-0.5 text-[10px] font-medium transition-colors cursor-pointer ${
-            mobileTab === 'map' ? 'bg-white/20 text-white' : 'text-stone-300'
+            mobileSection === 'map' ? 'bg-white/22 text-white' : 'text-stone-300'
           }`}
         >
           <MapIcon className="w-3.5 h-3.5" />
@@ -622,9 +603,9 @@ export default function App() {
 
         <button
           type="button"
-          onClick={() => setMobileTab('sensors')}
+          onClick={() => setMobileSection('sensors')}
           className={`flex-1 py-1.5 rounded-full flex flex-col items-center gap-0.5 text-[10px] font-medium transition-colors cursor-pointer ${
-            mobileTab === 'sensors' ? 'bg-white/20 text-white' : 'text-stone-300'
+            mobileSection === 'sensors' ? 'bg-white/22 text-white' : 'text-stone-300'
           }`}
         >
           <Activity className="w-3.5 h-3.5" />
@@ -633,9 +614,9 @@ export default function App() {
 
         <button
           type="button"
-          onClick={() => setMobileTab('care')}
+          onClick={() => setMobileSection('care')}
           className={`flex-1 py-1.5 rounded-full flex flex-col items-center gap-0.5 text-[10px] font-medium transition-colors cursor-pointer ${
-            mobileTab === 'care' ? 'bg-white/20 text-white' : 'text-stone-300'
+            mobileSection === 'care' ? 'bg-white/22 text-white' : 'text-stone-300'
           }`}
         >
           <Heart className="w-3.5 h-3.5" />

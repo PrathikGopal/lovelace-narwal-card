@@ -62,7 +62,7 @@ export const HaConnectModal: React.FC<HaConnectModalProps> = ({
       aria-modal="true"
       aria-labelledby="ha-modal-title"
     >
-      <div className="w-full max-w-2xl rounded-2xl border border-white/15 bg-[#1b1714] text-stone-100 shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
+      <div className="w-full max-w-2xl rounded-2xl border border-white/15 bg-[#1e2126] text-slate-100 shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
         {/* Modal Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-white/10">
           <div>

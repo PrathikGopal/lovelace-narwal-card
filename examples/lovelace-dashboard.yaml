@@ -15,6 +15,9 @@ views:
         name: Narwal Flow 2
         entity_prefix: narwal_flow_2
         matter_entity_prefix: narwal_flow_2_matter
-        default_tab: sensors
+        default_tab: map
+        default_floor: ground
+        ground_floor_image: /local/narwal-flow-2/gnd_floor.png
+        first_floor_image: /local/narwal-flow-2/first_floor.png
         dnd_schedule: "22:00–08:00"
         show_camera_map: true

@@ -1,0 +1,20 @@
+# Example Home Assistant Lovelace Dashboard for Narwal Flow 2
+# Requires:
+#   1. Narwal Flow 2 paired via Matter (Home Assistant Matter integration)
+#   2. https://github.com/sjmotew/NarwalIntegration (HACS -> Custom Repository -> Integration)
+#   3. narwal-flow-2-card.js added as a Lovelace Dashboard Resource (/hacsfiles/narwal-flow-2-card/narwal-flow-2-card.js)
+
+title: Narwal Flow 2
+views:
+  - title: Floor Care
+    path: floor-care
+    icon: mdi:robot-vacuum
+    panel: true
+    cards:
+      - type: custom:narwal-flow-2-card
+        name: Narwal Flow 2
+        entity_prefix: narwal_flow_2
+        matter_entity_prefix: narwal_flow_2_matter
+        default_tab: sensors
+        dnd_schedule: "22:00–08:00"
+        show_camera_map: true

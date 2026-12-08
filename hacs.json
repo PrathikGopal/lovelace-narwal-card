@@ -1,0 +1,7 @@
+{
+  "name": "Narwal Flow 2 Card",
+  "render_readme": true,
+  "filename": "narwal-flow-2-card.js",
+  "content_in_root": true,
+  "homeassistant": "2024.10.0"
+}

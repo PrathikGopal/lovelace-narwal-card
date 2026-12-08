@@ -18,7 +18,7 @@ import {
   getTankReadoutLabel,
 } from '../lib/narwalEngine';
 
-const DOCK_IMAGE_SRC = '/assets/narwal/flow2_dock.jpg';
+const DOCK_IMAGE_SRC = '/assets/aistudio/image_3347ff86.png';
 const ROBOT_IMAGE_SRC = '/assets/narwal/flow2_robot.jpg';
 
 interface NarwalDockRobotHeroProps {
@@ -55,20 +55,68 @@ export const NarwalDockRobotHero: React.FC<NarwalDockRobotHeroProps> = ({
   const detergentStatus = getTankReadoutLabel('detergent', state.tanks.detergentPct);
   const bagStatus = getTankReadoutLabel('dustbag', state.tanks.dustBagUsedPct);
 
-  const windowStatusTone = (sev: 'nominal' | 'warning' | 'alert') => {
-    if (sev === 'alert') return 'text-rose-300';
-    if (sev === 'warning') return 'text-amber-300';
-    return 'text-white';
+  const badgeTone = (sev: 'nominal' | 'warning' | 'alert') => {
+    if (sev === 'alert') return 'text-rose-300 bg-rose-500/20 border-rose-400/35';
+    if (sev === 'warning') return 'text-amber-300 bg-amber-500/20 border-amber-400/35';
+    return 'text-emerald-300 bg-emerald-500/15 border-emerald-400/30';
   };
+
+  const dockCycleLabel =
+    state.activity === 'washing_mops'
+      ? 'Washing Mops'
+      : state.activity === 'drying_mops'
+        ? 'Drying 45°C'
+        : state.activity === 'emptying_bin'
+          ? 'Emptying Bin'
+          : 'Standby';
 
   const activeImgSrc = heroView === 'dock' ? DOCK_IMAGE_SRC : ROBOT_IMAGE_SRC;
   const activeImgFailed = heroView === 'dock' ? dockImgFailed : robotImgFailed;
   const secondaryImgSrc = heroView === 'dock' ? ROBOT_IMAGE_SRC : DOCK_IMAGE_SRC;
   const secondaryImgFailed = heroView === 'dock' ? robotImgFailed : dockImgFailed;
 
+  const stackedTanks = [
+    {
+      key: 'clean' as const,
+      label: 'Clean Water',
+      pct: state.tanks.cleanWaterPct,
+      status: cleanStatus,
+      barGradient: 'from-sky-500/45 via-sky-400/28 to-sky-300/10',
+      dotColor: 'bg-sky-400',
+      hint: `Clean water tank ${state.tanks.cleanWaterPct}% — click to refill`,
+    },
+    {
+      key: 'dirty' as const,
+      label: 'Dirty Water',
+      pct: state.tanks.dirtyWaterPct,
+      status: dirtyStatus,
+      barGradient: 'from-amber-600/50 via-amber-500/30 to-amber-300/10',
+      dotColor: 'bg-amber-400',
+      hint: `Sewage tank ${state.tanks.dirtyWaterPct}% — click to empty`,
+    },
+    {
+      key: 'detergent' as const,
+      label: 'Detergent',
+      pct: state.tanks.detergentPct,
+      status: detergentStatus,
+      barGradient: 'from-teal-500/45 via-emerald-400/26 to-teal-300/10',
+      dotColor: 'bg-teal-400',
+      hint: `Detergent remaining ${state.tanks.detergentPct}% — click to refill`,
+    },
+    {
+      key: 'dustbag' as const,
+      label: 'Dust Bag',
+      pct: state.tanks.dustBagUsedPct,
+      status: bagStatus,
+      barGradient: 'from-stone-400/40 via-stone-300/24 to-stone-200/10',
+      dotColor: 'bg-stone-300',
+      hint: `Station dust bag ${state.tanks.dustBagUsedPct}% used — click to replace`,
+    },
+  ];
+
   return (
     <div className="flex flex-col justify-between gap-3.5 h-full">
-      {/* Left Hero Status Header matching mova-local typography */}
+      {/* Left Hero Status Header */}
       <div className="px-1">
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-medium tracking-wider uppercase text-stone-300/75">
           <span>Narwal Flow 2</span>
@@ -94,8 +142,8 @@ export const NarwalDockRobotHero: React.FC<NarwalDockRobotHeroProps> = ({
         </p>
       </div>
 
-      {/* Product Stage: Narwal Flow 2 Dock with Cutaway Glass Tank Windows OR Standalone Flow 2 Robot */}
-      <div className="relative flex flex-col items-center justify-center flex-1 min-h-[320px]">
+      {/* Product Stage: Straight-On Transparent Narwal Flow 2 Dock with Vertically Stacked Sensors */}
+      <div className="relative flex flex-col items-center justify-center flex-1 min-h-[340px]">
         {/* Compact Dock / Robot View Toggle */}
         <div className="w-full flex items-center justify-between gap-2 px-1 mb-1">
           <div
@@ -137,41 +185,53 @@ export const NarwalDockRobotHero: React.FC<NarwalDockRobotHeroProps> = ({
         </div>
 
         {/* Center Hardware Visual Container */}
-        <div className="relative w-full max-w-[348px] aspect-square flex items-center justify-center mx-auto select-none">
-          {/* Soft ambient pedestal glow under dock/robot */}
+        <div
+          className={`relative w-full mx-auto flex items-center justify-center select-none ${
+            heroView === 'dock' ? 'max-w-[300px] aspect-[10/13]' : 'max-w-[340px] aspect-square'
+          }`}
+        >
+          {/* Warm amber floor glow under the Narwal Flow 2 dock & ramp */}
           <div
-            className="absolute inset-x-6 bottom-2 h-16 rounded-full pointer-events-none blur-2xl opacity-60"
+            className="absolute inset-x-6 bottom-1 h-14 rounded-full pointer-events-none blur-2xl opacity-70"
             style={{
               background:
-                'radial-gradient(ellipse at center, rgba(168, 128, 82, 0.32) 0%, transparent 72%)',
+                'radial-gradient(ellipse at center, rgba(217, 138, 62, 0.34) 0%, transparent 72%)',
             }}
           />
 
-          {/* Seamless Hardware Image Frame with feathered radial mask */}
+          {/* Hardware Image Frame (Native RGBA Transparency for Dock, Feathered Mask for Studio Robot JPEG) */}
           <div
-            className="relative w-full h-full rounded-3xl overflow-hidden flex items-center justify-center"
-            style={{
-              WebkitMaskImage:
-                'radial-gradient(ellipse 72% 74% at 52% 52%, #000 52%, rgba(0,0,0,0.6) 76%, transparent 98%)',
-              maskImage:
-                'radial-gradient(ellipse 72% 74% at 52% 52%, #000 52%, rgba(0,0,0,0.6) 76%, transparent 98%)',
-            }}
+            className={`relative w-full h-full flex items-center justify-center ${
+              heroView === 'robot' ? 'rounded-3xl overflow-hidden' : ''
+            }`}
+            style={
+              heroView === 'robot'
+                ? {
+                    WebkitMaskImage:
+                      'radial-gradient(ellipse 72% 74% at 52% 52%, #000 52%, rgba(0,0,0,0.6) 76%, transparent 98%)',
+                    maskImage:
+                      'radial-gradient(ellipse 72% 74% at 52% 52%, #000 52%, rgba(0,0,0,0.6) 76%, transparent 98%)',
+                  }
+                : undefined
+            }
           >
             {!activeImgFailed ? (
               <img
                 src={activeImgSrc}
                 alt={
                   heroView === 'dock'
-                    ? 'Narwal Flow 2 omni base station dock with cutaway tanks and robot docked'
+                    ? 'Narwal Flow 2 omni base station dock with robot docked'
                     : 'Narwal Flow 2 standalone robot vacuum with FlowWash rolling mop'
                 }
                 referrerPolicy="no-referrer"
                 onError={() =>
                   heroView === 'dock' ? setDockImgFailed(true) : setRobotImgFailed(true)
                 }
-                className={`w-full h-full object-cover transition-opacity duration-300 ${
-                  heroView === 'dock' ? 'object-[62%_50%]' : 'object-[56%_52%]'
-                }`}
+                className={
+                  heroView === 'dock'
+                    ? 'w-full h-full object-contain drop-shadow-[0_18px_30px_rgba(0,0,0,0.65)] transition-opacity duration-300'
+                    : 'w-full h-full object-cover object-[56%_52%] transition-opacity duration-300'
+                }
               />
             ) : (
               <div className="flex flex-col items-center justify-center gap-2 text-stone-300 p-8 text-center">
@@ -182,129 +242,63 @@ export const NarwalDockRobotHero: React.FC<NarwalDockRobotHeroProps> = ({
               </div>
             )}
 
-            {/* Warm studio vignette overlay */}
-            <div
-              className="absolute inset-0 pointer-events-none"
-              style={{
-                background:
-                  'radial-gradient(ellipse 68% 72% at 53% 52%, transparent 52%, rgba(28,23,19,0.58) 84%, rgba(22,19,16,0.9) 100%)',
-              }}
-            />
-
-            {/* Smoked Liquid Glass Cutaway Windows Aligned Over the Flow 2 Dock Chambers (Docked Robot Unobstructed Below) */}
+            {/* Stacked Real-Time Sensors on the Brushed Titanium Dock Front Panel */}
             {heroView === 'dock' && !dockImgFailed && (
               <div
-                className="absolute left-[29%] right-[24%] top-[24%] h-[39%] z-20 flex flex-col gap-1 pointer-events-auto"
-                aria-label="Flow 2 station internal reservoirs"
+                className="absolute left-[18.5%] right-[18.5%] top-[13%] h-[40%] z-20 flex flex-col justify-between gap-1 pointer-events-auto"
+                aria-label="Flow 2 stacked dock and Matter sensors"
               >
-                {/* Row 1: Dirty Water & Clean Water Tank Cutaway Windows */}
-                <div className="grid grid-cols-2 gap-1 h-[49%]">
-                  {/* Dirty / Sewage Water Window */}
+                {stackedTanks.map((tank) => (
                   <button
+                    key={tank.key}
                     type="button"
-                    onClick={() => onRefillTank('dirty')}
-                    title={`Sewage tank ${state.tanks.dirtyWaterPct}% — click to empty`}
-                    className="relative rounded-lg border border-white/30 bg-stone-950/45 hover:bg-stone-950/60 backdrop-blur-[6px] overflow-hidden p-1.5 text-left shadow-[inset_0_1px_1px_rgba(255,255,255,0.28),0_3px_10px_rgba(0,0,0,0.35)] transition-all cursor-pointer group"
+                    onClick={() => onRefillTank(tank.key)}
+                    title={tank.hint}
+                    className="relative flex-1 min-h-0 rounded-lg border border-white/25 bg-stone-950/68 hover:bg-stone-950/82 backdrop-blur-md overflow-hidden px-2.5 flex items-center justify-between gap-2 text-left shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_4px_10px_rgba(0,0,0,0.35)] transition-all cursor-pointer group"
                   >
                     <div
-                      className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-amber-600/55 via-amber-500/30 to-amber-300/10 transition-all duration-500"
-                      style={{ height: `${Math.max(12, state.tanks.dirtyWaterPct)}%` }}
+                      className={`absolute inset-y-0 left-0 bg-gradient-to-r ${tank.barGradient} transition-all duration-500`}
+                      style={{ width: `${Math.max(8, tank.pct)}%` }}
                     />
-                    <div className="relative z-10 flex flex-col justify-between h-full">
-                      <div>
-                        <div className={`text-[10.5px] font-bold leading-none ${windowStatusTone(dirtyStatus.severity)}`}>
-                          {dirtyStatus.status}
-                        </div>
-                        <div className="text-[7.5px] font-semibold tracking-wider uppercase text-stone-200/85 mt-0.5">
-                          Dirty
-                        </div>
-                      </div>
-                      <div className="font-mono text-[9.5px] font-semibold text-white tabular-nums">
-                        {state.tanks.dirtyWaterPct}%
-                      </div>
-                    </div>
+                    <span className="relative z-10 flex items-center gap-1.5 min-w-0">
+                      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${tank.dotColor}`} />
+                      <span className="text-[10.5px] font-semibold text-stone-100 whitespace-nowrap">
+                        {tank.label}
+                      </span>
+                    </span>
+                    <span className="relative z-10 flex items-center gap-1.5 shrink-0">
+                      <span
+                        className={`px-1.5 py-0.2 rounded text-[8.5px] font-bold uppercase tracking-wide border ${badgeTone(
+                          tank.status.severity
+                        )}`}
+                      >
+                        {tank.status.status}
+                      </span>
+                      <span className="font-mono text-[10.5px] font-semibold text-white tabular-nums w-7 text-right">
+                        {tank.pct}%
+                      </span>
+                    </span>
                   </button>
+                ))}
 
-                  {/* Clean Water Window */}
-                  <button
-                    type="button"
-                    onClick={() => onRefillTank('clean')}
-                    title={`Clean water tank ${state.tanks.cleanWaterPct}% — click to refill`}
-                    className="relative rounded-lg border border-white/30 bg-stone-950/45 hover:bg-stone-950/60 backdrop-blur-[6px] overflow-hidden p-1.5 text-left shadow-[inset_0_1px_1px_rgba(255,255,255,0.28),0_3px_10px_rgba(0,0,0,0.35)] transition-all cursor-pointer group"
-                  >
-                    <div
-                      className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-sky-500/60 via-sky-400/35 to-sky-300/15 transition-all duration-500"
-                      style={{ height: `${Math.max(12, state.tanks.cleanWaterPct)}%` }}
+                {/* 5th Stacked Strip: Live Dock Station + Matter Diagnostic Link */}
+                <div
+                  className="relative flex-1 min-h-0 rounded-lg border border-white/22 bg-stone-950/72 backdrop-blur-md px-2.5 flex items-center justify-between gap-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_4px_10px_rgba(0,0,0,0.35)]"
+                  title="NarwalIntegration Dock & Matter RVC operational state"
+                >
+                  <span className="flex items-center gap-1.5 shrink-0">
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                        state.errorMessage ? 'bg-rose-400' : 'bg-emerald-400'
+                      }`}
                     />
-                    <div className="relative z-10 flex flex-col justify-between h-full">
-                      <div>
-                        <div className={`text-[10.5px] font-bold leading-none ${windowStatusTone(cleanStatus.severity)}`}>
-                          {cleanStatus.status}
-                        </div>
-                        <div className="text-[7.5px] font-semibold tracking-wider uppercase text-stone-200/85 mt-0.5">
-                          Clean
-                        </div>
-                      </div>
-                      <div className="font-mono text-[9.5px] font-semibold text-white tabular-nums">
-                        {state.tanks.cleanWaterPct}%
-                      </div>
-                    </div>
-                  </button>
-                </div>
-
-                {/* Row 2: Station Dust Bag (Left) & Detergent Pod (Right) Matching Flow 2 Cutaway Geometry */}
-                <div className="grid grid-cols-[1.06fr_0.94fr] gap-1 h-[49%]">
-                  {/* Station Dust Bag Window */}
-                  <button
-                    type="button"
-                    onClick={() => onRefillTank('dustbag')}
-                    title={`Station dust bag ${state.tanks.dustBagUsedPct}% used — click to replace`}
-                    className="relative rounded-lg border border-white/30 bg-stone-950/45 hover:bg-stone-950/60 backdrop-blur-[6px] overflow-hidden p-1.5 text-left shadow-[inset_0_1px_1px_rgba(255,255,255,0.28),0_3px_10px_rgba(0,0,0,0.35)] transition-all cursor-pointer"
-                  >
-                    <div
-                      className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-stone-400/45 to-stone-300/15 transition-all duration-500"
-                      style={{ height: `${Math.max(14, state.tanks.dustBagUsedPct)}%` }}
-                    />
-                    <div className="relative z-10 flex flex-col justify-between h-full">
-                      <div>
-                        <div className={`text-[10.5px] font-bold leading-none ${windowStatusTone(bagStatus.severity)}`}>
-                          {bagStatus.status}
-                        </div>
-                        <div className="text-[7.5px] font-semibold tracking-wider uppercase text-stone-200/85 mt-0.5">
-                          Dust Bag
-                        </div>
-                      </div>
-                      <div className="font-mono text-[9.5px] font-semibold text-white tabular-nums">
-                        {state.tanks.dustBagUsedPct}%
-                      </div>
-                    </div>
-                  </button>
-
-                  {/* Detergent Pod Window */}
-                  <button
-                    type="button"
-                    onClick={() => onRefillTank('detergent')}
-                    title={`Detergent remaining ${state.tanks.detergentPct}% — click to refill`}
-                    className="relative rounded-lg border border-white/30 bg-stone-950/45 hover:bg-stone-950/60 backdrop-blur-[6px] overflow-hidden p-1.5 text-left shadow-[inset_0_1px_1px_rgba(255,255,255,0.28),0_3px_10px_rgba(0,0,0,0.35)] transition-all cursor-pointer"
-                  >
-                    <div
-                      className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-teal-500/55 via-emerald-400/30 to-teal-300/10 transition-all duration-500"
-                      style={{ height: `${Math.max(14, state.tanks.detergentPct)}%` }}
-                    />
-                    <div className="relative z-10 flex flex-col justify-between h-full">
-                      <div>
-                        <div className={`text-[10.5px] font-bold leading-none ${windowStatusTone(detergentStatus.severity)}`}>
-                          {detergentStatus.status}
-                        </div>
-                        <div className="text-[7.5px] font-semibold tracking-wider uppercase text-stone-200/85 mt-0.5">
-                          Deterg
-                        </div>
-                      </div>
-                      <div className="font-mono text-[9.5px] font-semibold text-white tabular-nums">
-                        {state.tanks.detergentPct}%
-                      </div>
-                    </div>
-                  </button>
+                    <span className="text-[10.5px] font-semibold text-stone-100 whitespace-nowrap">
+                      Matter
+                    </span>
+                  </span>
+                  <span className="font-mono text-[10px] text-sky-200 whitespace-nowrap shrink-0">
+                    {dockCycleLabel} · {state.errorMessage ? 'Fault' : 'OK'}
+                  </span>
                 </div>
               </div>
             )}
@@ -324,7 +318,7 @@ export const NarwalDockRobotHero: React.FC<NarwalDockRobotHeroProps> = ({
               onClick={() => setHeroView(heroView === 'dock' ? 'robot' : 'dock')}
               aria-label={`Switch hero photo to ${heroView === 'dock' ? 'Flow 2 Robot' : 'Flow 2 Dock'}`}
               title={`Show ${heroView === 'dock' ? 'Flow 2 Robot' : 'Flow 2 Dock'}`}
-              className="absolute bottom-2.5 right-2.5 z-20 w-13 h-13 rounded-2xl border border-white/25 bg-[#161310]/90 hover:border-sky-300/70 overflow-hidden shadow-lg transition-all cursor-pointer group"
+              className="absolute bottom-1 -right-2 sm:-right-3 z-20 w-12 h-12 rounded-2xl border border-white/25 bg-[#161310]/90 hover:border-sky-300/70 overflow-hidden shadow-lg transition-all cursor-pointer group"
             >
               {!secondaryImgFailed ? (
                 <img
@@ -335,8 +329,10 @@ export const NarwalDockRobotHero: React.FC<NarwalDockRobotHeroProps> = ({
                       : 'Narwal Flow 2 base station dock thumbnail'
                   }
                   referrerPolicy="no-referrer"
-                  className={`w-full h-full object-cover group-hover:scale-105 transition-transform ${
-                    heroView === 'dock' ? 'object-[78%_70%]' : 'object-[62%_50%]'
+                  className={`w-full h-full group-hover:scale-105 transition-transform ${
+                    heroView === 'dock'
+                      ? 'object-cover object-[78%_70%]'
+                      : 'object-contain p-0.5'
                   }`}
                 />
               ) : (
@@ -344,7 +340,7 @@ export const NarwalDockRobotHero: React.FC<NarwalDockRobotHeroProps> = ({
                   {heroView === 'dock' ? 'Robot' : 'Dock'}
                 </div>
               )}
-              <span className="absolute inset-x-0 bottom-0 bg-black/75 py-0.5 text-[9px] font-medium text-white text-center">
+              <span className="absolute inset-x-0 bottom-0 bg-black/75 py-0.5 text-[8.5px] font-medium text-white text-center">
                 {heroView === 'dock' ? 'Robot' : 'Dock'}
               </span>
             </button>

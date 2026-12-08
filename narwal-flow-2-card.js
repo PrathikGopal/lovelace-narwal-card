@@ -159,6 +159,7 @@ class NarwalFlow2Card extends HTMLElement {
       currentRoom,
       cleanArea,
       cleanTime,
+      dockStatus,
       dockLight,
       entities,
     };
@@ -241,63 +242,66 @@ class NarwalFlow2Card extends HTMLElement {
         .hero-box {
           position: relative;
           border-radius: 22px;
-          overflow: hidden;
-          background: #181411;
-          aspect-ratio: 1 / 1;
-          max-width: 340px;
+          overflow: visible;
+          background: transparent;
+          aspect-ratio: 10 / 13;
+          max-width: 295px;
           margin: 0 auto;
         }
         .hero-img {
           width: 100%;
           height: 100%;
-          object-fit: cover;
-          object-position: 62% 50%;
+          object-fit: contain;
           display: block;
+          filter: drop-shadow(0 16px 26px rgba(0, 0, 0, 0.6));
         }
-        .cutaway-grid {
+        .sensor-stack {
           position: absolute;
-          left: 29%;
-          right: 24%;
-          top: 24%;
-          height: 39%;
-          display: grid;
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-          grid-template-rows: 1fr 1fr;
+          left: 18.5%;
+          right: 18.5%;
+          top: 13%;
+          height: 40%;
+          display: flex;
+          flex-direction: column;
+          justify-content: space-between;
           gap: 4px;
         }
         .tank {
           position: relative;
-          background: rgba(12, 10, 9, 0.48);
-          backdrop-filter: blur(6px);
-          border: 1px solid rgba(255, 255, 255, 0.28);
-          border-radius: 10px;
-          padding: 6px 8px;
+          flex: 1;
+          min-height: 0;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 6px;
+          background: rgba(12, 10, 9, 0.7);
+          backdrop-filter: blur(8px);
+          border: 1px solid rgba(255, 255, 255, 0.24);
+          border-radius: 8px;
+          padding: 0 9px;
           overflow: hidden;
           color: #fafaf9;
-          box-shadow: inset 0 1px 1px rgba(255,255,255,0.28), 0 4px 10px rgba(0,0,0,0.34);
+          box-shadow: inset 0 1px 0 rgba(255,255,255,0.2), 0 4px 10px rgba(0,0,0,0.34);
         }
         .tank-fill {
           position: absolute;
           left: 0;
-          right: 0;
+          top: 0;
           bottom: 0;
           pointer-events: none;
         }
         .tank-lbl {
           position: relative;
-          font-size: 8.5px;
-          font-weight: 700;
-          text-transform: uppercase;
-          letter-spacing: 0.04em;
-          color: #e7e5e4;
+          font-size: 10px;
+          font-weight: 600;
+          color: #f5f5f4;
         }
         .tank-val {
           position: relative;
           font-family: ui-monospace, monospace;
-          font-size: 11px;
+          font-size: 10.5px;
           font-weight: 700;
           color: #ffffff;
-          margin-top: 2px;
         }
         .station-row {
           display: grid;
@@ -436,29 +440,33 @@ class NarwalFlow2Card extends HTMLElement {
               <div class="subtitle">${data.workMode} · ${data.suction} · ${data.currentRoom}</div>
 
               <div class="hero-box">
-                <img class="hero-img" style="object-position:${this._hardwareView === 'robot' ? '56% 52%' : '62% 50%'};" src="${hardwareImg}" alt="Narwal Flow 2 Dock and Robot" />
+                <img class="hero-img" src="${hardwareImg}" alt="Narwal Flow 2 Dock and Robot" />
                 ${
                   this._hardwareView === 'dock'
-                    ? `<div class="cutaway-grid">
+                    ? `<div class="sensor-stack">
                         <div class="tank">
-                          <div class="tank-fill" style="height:${Math.max(14, Number(data.dirtyWater) || 18)}%; background:rgba(217,119,6,0.42);"></div>
-                          <div class="tank-lbl">Dirty</div>
-                          <div class="tank-val">${data.dirtyWater}%</div>
-                        </div>
-                        <div class="tank">
-                          <div class="tank-fill" style="height:${Math.max(14, Number(data.cleanWater) || 84)}%; background:rgba(14,165,233,0.48);"></div>
-                          <div class="tank-lbl">Clean</div>
+                          <div class="tank-fill" style="width:${Math.max(10, Number(data.cleanWater) || 84)}%; background:rgba(14,165,233,0.42);"></div>
+                          <div class="tank-lbl">Clean Water</div>
                           <div class="tank-val">${data.cleanWater}%</div>
                         </div>
                         <div class="tank">
-                          <div class="tank-fill" style="height:${Math.max(14, Number(data.dustBag) || 24)}%; background:rgba(168,162,158,0.38);"></div>
+                          <div class="tank-fill" style="width:${Math.max(10, Number(data.dirtyWater) || 18)}%; background:rgba(217,119,6,0.44);"></div>
+                          <div class="tank-lbl">Dirty Water</div>
+                          <div class="tank-val">${data.dirtyWater}%</div>
+                        </div>
+                        <div class="tank">
+                          <div class="tank-fill" style="width:${Math.max(10, Number(data.detergent) || 100)}%; background:rgba(20,184,166,0.40);"></div>
+                          <div class="tank-lbl">Detergent</div>
+                          <div class="tank-val">${data.detergent}%</div>
+                        </div>
+                        <div class="tank">
+                          <div class="tank-fill" style="width:${Math.max(10, Number(data.dustBag) || 24)}%; background:rgba(168,162,158,0.36);"></div>
                           <div class="tank-lbl">Dust Bag</div>
                           <div class="tank-val">${data.dustBag}%</div>
                         </div>
                         <div class="tank">
-                          <div class="tank-fill" style="height:${Math.max(14, Number(data.detergent) || 100)}%; background:rgba(20,184,166,0.42);"></div>
-                          <div class="tank-lbl">Detergent</div>
-                          <div class="tank-val">${data.detergent}%</div>
+                          <div class="tank-lbl">Dock · Matter</div>
+                          <div class="tank-val" style="color:#7dd3fc;">${data.dockStatus}</div>
                         </div>
                       </div>`
                     : ''

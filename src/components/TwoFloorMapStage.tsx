@@ -41,8 +41,15 @@ export const TwoFloorMapStage: React.FC<TwoFloorMapStageProps> = ({
   const [showRoomPins, setShowRoomPins] = useState(true);
   const [showAreaIds, setShowAreaIds] = useState(false);
   const [chimeActive, setChimeActive] = useState(false);
+  const [floorFallback, setFloorFallback] = useState<Record<FloorId, boolean>>({
+    ground: false,
+    first: false,
+  });
 
   const floorDef = FLOOR_DEFINITIONS[state.activeFloor];
+  const floorImgSrc = floorFallback[state.activeFloor]
+    ? `/src/assets/narwal/${state.activeFloor === 'ground' ? 'gnd_floor_bfcf8ea3.png' : 'first_floor_ec841718.png'}`
+    : floorDef.imagePath;
   const floorRooms = getRoomsForFloor(state.activeFloor);
   const selectedSet = new Set(state.selectedRoomIds);
   const completedSet = new Set(state.completedRoomIds);
@@ -138,9 +145,14 @@ export const TwoFloorMapStage: React.FC<TwoFloorMapStageProps> = ({
       <div className="relative w-full aspect-[4/3] rounded-2xl bg-[#2a2c30] overflow-hidden select-none border border-white/10">
         {/* Attached 3D Isometric Floor Plan Render */}
         <img
-          src={floorDef.imagePath}
+          src={floorImgSrc}
           alt={`${floorDef.label} 3D architectural floor plan`}
           referrerPolicy="no-referrer"
+          onError={() =>
+            setFloorFallback((prev) =>
+              prev[state.activeFloor] ? prev : { ...prev, [state.activeFloor]: true }
+            )
+          }
           className="w-full h-full object-cover object-center scale-[1.045] pointer-events-none"
         />
 

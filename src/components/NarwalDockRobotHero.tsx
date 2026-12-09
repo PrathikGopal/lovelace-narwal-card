@@ -19,7 +19,9 @@ import {
 } from '../lib/narwalEngine';
 
 const DOCK_IMAGE_SRC = '/assets/aistudio/image_3347ff86.png';
+const DOCK_FALLBACK_SRC = '/src/assets/narwal/image_3347ff86.png';
 const ROBOT_IMAGE_SRC = '/assets/narwal/flow2_robot.jpg';
+const ROBOT_FALLBACK_SRC = '/src/assets/narwal/flow2_robot.jpg';
 
 interface NarwalDockRobotHeroProps {
   state: NarwalRobotState;
@@ -35,8 +37,8 @@ export const NarwalDockRobotHero: React.FC<NarwalDockRobotHeroProps> = ({
   onRefillTank,
 }) => {
   const [heroView, setHeroView] = useState<'dock' | 'robot'>('dock');
-  const [dockImgFailed, setDockImgFailed] = useState(false);
-  const [robotImgFailed, setRobotImgFailed] = useState(false);
+  const [dockImgStage, setDockImgStage] = useState<0 | 1 | 2>(0);
+  const [robotImgStage, setRobotImgStage] = useState<0 | 1 | 2>(0);
 
   const isAway =
     state.activity === 'cleaning' ||
@@ -70,9 +72,14 @@ export const NarwalDockRobotHero: React.FC<NarwalDockRobotHeroProps> = ({
           ? 'Emptying Bin'
           : 'Standby';
 
-  const activeImgSrc = heroView === 'dock' ? DOCK_IMAGE_SRC : ROBOT_IMAGE_SRC;
+  const dockImgFailed = dockImgStage === 2;
+  const robotImgFailed = robotImgStage === 2;
+  const resolvedDockSrc = dockImgStage === 0 ? DOCK_IMAGE_SRC : DOCK_FALLBACK_SRC;
+  const resolvedRobotSrc = robotImgStage === 0 ? ROBOT_IMAGE_SRC : ROBOT_FALLBACK_SRC;
+
+  const activeImgSrc = heroView === 'dock' ? resolvedDockSrc : resolvedRobotSrc;
   const activeImgFailed = heroView === 'dock' ? dockImgFailed : robotImgFailed;
-  const secondaryImgSrc = heroView === 'dock' ? ROBOT_IMAGE_SRC : DOCK_IMAGE_SRC;
+  const secondaryImgSrc = heroView === 'dock' ? resolvedRobotSrc : resolvedDockSrc;
   const secondaryImgFailed = heroView === 'dock' ? robotImgFailed : dockImgFailed;
 
   const stackedTanks = [
@@ -235,7 +242,9 @@ export const NarwalDockRobotHero: React.FC<NarwalDockRobotHeroProps> = ({
                 }
                 referrerPolicy="no-referrer"
                 onError={() =>
-                  heroView === 'dock' ? setDockImgFailed(true) : setRobotImgFailed(true)
+                  heroView === 'dock'
+                    ? setDockImgStage((prev) => (prev === 0 ? 1 : 2))
+                    : setRobotImgStage((prev) => (prev === 0 ? 1 : 2))
                 }
                 className={
                   heroView === 'dock'

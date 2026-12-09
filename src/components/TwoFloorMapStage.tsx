@@ -48,7 +48,7 @@ export const TwoFloorMapStage: React.FC<TwoFloorMapStageProps> = ({
 
   const floorDef = FLOOR_DEFINITIONS[state.activeFloor];
   const floorImgSrc = floorFallback[state.activeFloor]
-    ? `/src/assets/narwal/${state.activeFloor === 'ground' ? 'gnd_floor_bfcf8ea3.png' : 'first_floor_ec841718.png'}`
+    ? `/src/assets/narwal/${state.activeFloor === 'ground' ? 'gnd_floor_2d.png' : 'first_floor_2d.png'}`
     : floorDef.imagePath;
   const floorRooms = getRoomsForFloor(state.activeFloor);
   const selectedSet = new Set(state.selectedRoomIds);
@@ -141,19 +141,19 @@ export const TwoFloorMapStage: React.FC<TwoFloorMapStageProps> = ({
         </div>
       </div>
 
-      {/* Isometric 3D Two-Floor Map Viewport matching mova-local */}
-      <div className="relative w-full aspect-[4/3] rounded-2xl bg-[#2a2c30] overflow-hidden select-none border border-white/10">
-        {/* Attached 3D Isometric Floor Plan Render */}
+      {/* Flat 2D Two-Floor Map Viewport */}
+      <div className="relative w-full aspect-[4/3] rounded-2xl bg-[#23262b] overflow-hidden select-none border border-white/10">
+        {/* 2D Orthographic Architectural Floor Plan */}
         <img
           src={floorImgSrc}
-          alt={`${floorDef.label} 3D architectural floor plan`}
+          alt={`${floorDef.label} 2D architectural floor plan`}
           referrerPolicy="no-referrer"
           onError={() =>
             setFloorFallback((prev) =>
               prev[state.activeFloor] ? prev : { ...prev, [state.activeFloor]: true }
             )
           }
-          className="w-full h-full object-cover object-center scale-[1.045] pointer-events-none"
+          className="w-full h-full object-cover object-center pointer-events-none"
         />
 
         {/* Soft warm-slate perimeter feather blending edges smoothly */}

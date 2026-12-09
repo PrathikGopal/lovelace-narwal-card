@@ -4,17 +4,39 @@
 
 # Narwal Flow 2 — Home Assistant Dashboard & Custom Card
 
-A sleek, translucent Home Assistant Lovelace card and live telemetry dashboard designed for the **Narwal Flow 2** robot vacuum. It showcases real-time entities from **both** your **Matter RVC** connection and the local [`sjmotew/NarwalIntegration`](https://github.com/sjmotew/NarwalIntegration) custom integration in a single unified view.
+> **Work in Progress:** This dashboard and custom Lovelace card are under active development. Core entity bindings for Matter RVC and [`sjmotew/NarwalIntegration`](https://github.com/sjmotew/NarwalIntegration), stacked dock reservoir readouts, and two-floor previews work today, while advanced interactive features (`Drive` live camera teleop, room-level multi-floor hit-box calibration inside the standalone Lovelace card, and HACS release automation) are still being refined.
+
+A warm Liquid Glass Home Assistant Lovelace card and live telemetry dashboard designed for the **Narwal Flow 2** robot vacuum. It showcases real-time entities from **both** your **Matter RVC** connection and the local [`sjmotew/NarwalIntegration`](https://github.com/sjmotew/NarwalIntegration) custom integration in a single unified view.
+
+<p align="center">
+  <img src="icons/dashboard-preview.png" alt="Narwal Flow 2 Home Assistant Dashboard — Stacked Dock Sensors, Two-Floor 3D Map & Control Dock" width="100%" />
+</p>
+
+## Dashboard Views
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="icons/dashboard-sensors-preview.png" alt="Matter RVC & sjmotew/NarwalIntegration Sensor Inspector" width="100%" /><br />
+      <sub><b>Matter RVC &amp; NarwalIntegration Telemetry (40 Entities)</b></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="icons/dashboard-care-preview.png" alt="Consumables Life Rings, Station Status & Maintenance Care View" width="100%" /><br />
+      <sub><b>Consumables Rings, Station Tanks &amp; Lowest-First Care</b></sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
 ## Features
 
-- **Architectural Slate Two-Floor Spatial Map**: Switch seamlessly between **Ground Floor** and **First Floor** 3D renders, tap any of 12 rooms (`#101–#106`, `#201–#206`) to queue Matter `ServiceArea` or `vacuum.clean_area` runs, and track live robot position and cleaning trails.
-- **Station Tank Gauges & FlowWash Cycles**: Monitor Clean Water, Dirty Water, Auto-Detergent, and Dust Bag capacity alongside FlowWash hot-wash, 45°C warm-air drying, and dustbin auto-emptying controls.
-- **Matter vs. `NarwalIntegration` Sensor Inspector**: Filter and search 32 entities grouped by protocol:
-  - **Matter RVC (`0x0074`)**: `OperationalState`, `RvcRunMode`, `RvcCleanMode`, `ServiceArea`, `PowerSource`, and `OperationalError`.
-  - **`sjmotew/NarwalIntegration` (Local WebSocket `:9002`)**: Live map camera stream, clean/dirty water tanks, detergent, dust bag, current room, task progress %, cleaning duration/area, consumable wear tracking, work mode selectors, and dock action buttons.
+- **Stacked Narwal Flow 2 Dock Telemetry & Switches**: View live Clean Water, Dirty Water, Detergent, Dust Bag, and Matter status stacked directly over the Flow 2 Dock front panel, with Wash mops, Dry, Empty bin, Dock light, and Disinfect switches.
+- **Two-Floor 3D Floorplan Map & Room Queue**: Switch seamlessly between **Ground Floor** and **First Floor** 3D renders, tap rooms to trigger the floating `Clean` action bar, monitor green completion dots, and track live robot position and trails.
+- **Drive, Shortcuts & Care Panels**: Manual remote teleop (`TwinAI Dodge 1080P` on-demand live view, circular D-Pad dial, `Slow`/`Normal` speed, floorplan radar), 1-tap & custom saved cleaning shortcuts, and circular consumable life rings.
+- **Matter vs. `NarwalIntegration` Sensor Inspector**: Filter and search **40 entities** grouped by protocol:
+  - **Matter RVC (`0x0074`)**: `OperationalState`, `RvcRunMode`, `RvcCleanMode`, `ServiceArea`, `PowerSource`, `OperationalError`, and `GeneralDiagnostics`.
+  - **`sjmotew/NarwalIntegration` (Local WebSocket `:9002`)**: Live map camera stream, clean/dirty water tanks, detergent, dust bag, current room, task progress %, cleaning duration/area, consumable wear tracking, work mode & moisture selectors, and dock action buttons/switches.
 - **Visual Card Editor**: Registered on `window.customCards` so `custom:narwal-flow-2-card` appears in Home Assistant's **Add Card** picker.
 
 ---
@@ -48,17 +70,33 @@ A sleek, translucent Home Assistant Lovelace card and live telemetry dashboard d
    - **URL**: `/local/narwal-flow-2-card.js`
    - **Resource Type**: `JavaScript Module`
 
+### Step 3: Where & How to Place Images in Home Assistant
+
+Home Assistant automatically serves everything inside `/config/www/` at the URL prefix `/local/`.
+
+1. Create a `narwal-flow-2` folder inside your Home Assistant **`/config/www/`** directory (create `/config/www/` first if it does not exist, using **File Editor**, **Studio Code Server**, **Samba**, or **SSH**):
+   ```text
+   /config/www/narwal-flow-2/
+   ├── dock_station.png    <- from public/assets/aistudio/image_3347ff86.png (Flow 2 Dock)
+   ├── robot_unit.jpg      <- from public/assets/narwal/flow2_robot.jpg (Standalone Flow 2 Robot)
+   ├── gnd_floor.png       <- from public/assets/aistudio/gnd_floor_bfcf8ea3.png (Ground Floor 3D map)
+   └── first_floor.png     <- from public/assets/aistudio/first_floor_ec841718.png (First Floor 3D map)
+   ```
+2. Verify the files are reachable by opening `http://<YOUR_HA_HOST>:8123/local/narwal-flow-2/dock_station.png` in your browser.
+3. If you store the images under different names or folders inside `/config/www/`, pass their `/local/...` paths explicitly via `dock_image`, `robot_image`, `ground_floor_image`, and `first_floor_image` in your card YAML.
+4. Note: If you created `/config/www/` for the very first time, **restart Home Assistant once** so the `/local/` web route becomes active.
+
 ---
 
 ## Card Configuration (YAML)
 
-Add the card via the UI **Add Card → Narwal Flow 2 Card**, or paste the YAML directly from [`examples/lovelace-dashboard.yaml`](examples/lovelace-dashboard.yaml):
+Add the card via the UI **Add Card → Narwal Flow 2 Card**, or paste this YAML into **Add Card → Manual** (without a leading `- `; only use `- type:` inside a dashboard's `cards:` list):
 
 ```yaml
 type: custom:narwal-flow-2-card
 name: Narwal Flow 2
 entity_prefix: narwal_flow_2
-matter_entity_prefix: narwal_flow_2_matter
+matter_entity_prefix: flow_2
 default_tab: map
 default_floor: ground
 ground_floor_image: /local/narwal-flow-2/gnd_floor.png
@@ -70,12 +108,14 @@ show_camera_map: true
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `name` | `string` | `Narwal Flow 2` | Display title shown in the card header. |
-| `entity_prefix` | `string` | `narwal_flow_2` | Entity prefix created by `sjmotew/NarwalIntegration`. |
-| `matter_entity_prefix` | `string` | `narwal_flow_2_matter` | Entity prefix created by the Matter RVC integration. |
+| `entity_prefix` | `string` | `narwal_flow_2` | Entity prefix created by `sjmotew/NarwalIntegration` (leading `vacuum.` is stripped automatically). |
+| `matter_entity_prefix` | `string` | `narwal_flow_2_matter` | Entity prefix created by Matter RVC (e.g. `flow_2` or `vacuum.flow_2`). |
 | `default_tab` | `string` | `map` | Initial tab (`map`, `sensors`, or `station`). |
 | `default_floor` | `string` | `ground` | Initial floor plan shown (`ground` or `first`). |
-| `ground_floor_image` | `string` | `/local/narwal-flow-2/gnd_floor.png` | Hosted image URL for the Ground Floor render. |
-| `first_floor_image` | `string` | `/local/narwal-flow-2/first_floor.png` | Hosted image URL for the First Floor render. |
+| `ground_floor_image` | `string` | `/local/narwal-flow-2/gnd_floor.png` | Hosted `/local/` URL for the Ground Floor render. |
+| `first_floor_image` | `string` | `/local/narwal-flow-2/first_floor.png` | Hosted `/local/` URL for the First Floor render. |
+| `dock_image` | `string` | `/local/narwal-flow-2/dock_station.png` | Hosted `/local/` URL for the Narwal Flow 2 Dock transparent PNG. |
+| `robot_image` | `string` | `/local/narwal-flow-2/robot_unit.jpg` | Hosted `/local/` URL for the standalone Narwal Flow 2 Robot image. |
 | `dnd_schedule` | `string` | `22:00–08:00` | Quiet hours label displayed in the card header. |
 | `show_camera_map` | `boolean` | `true` | Renders floorplan renders / `camera.<entity_prefix>_map` inside the Floors tab. |
 
@@ -114,6 +154,8 @@ show_camera_map: true
 | `examples/lovelace-dashboard.yaml` | Ready-to-use dashboard YAML configuration |
 | `icons/icon.png` & `icons/icon@2x.png` | 256×256 and 512×512 PNG icons for Home Assistant / HACS |
 | `icons/narwal-flow-2-icon.svg` & `icons/narwal-flow-2-logo.svg` | Scalable vector brand icon and documentation logo |
+| `icons/dashboard-preview.png` | Full desktop dashboard showcase screenshot for README |
+| `icons/dashboard-sensors-preview.png` & `icons/dashboard-care-preview.png` | Sensors telemetry & Care maintenance tab example screenshots |
 
 ---
 

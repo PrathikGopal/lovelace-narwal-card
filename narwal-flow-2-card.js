@@ -1,10 +1,11 @@
 /**
  * Narwal Flow 2 — Home Assistant Lovelace Custom Card
- * Classic Split Layout: Dock & Robot Status + Reservoir Overlays on the Left,
+ * Split Layout: Dock & Robot Status + Stacked Sensor Bars on the Left,
  * Interactive Two-Floor Rooms / Sensors on the Right, Full-Width Controls Below.
  * Combines Matter RVC (Flow 2 3163) with sjmotew/NarwalIntegration (Flow 2 Dock).
  */
 
+(() => {
 const DEFAULT_CONFIG = {
   name: 'Narwal Flow 2',
   entity_prefix: 'narwal_flow_2',
@@ -12,12 +13,32 @@ const DEFAULT_CONFIG = {
   default_tab: 'map',
   default_floor: 'ground',
   dnd_schedule: '22:00–08:00',
-  dock_image: '/local/narwal-flow-2/dock_station.jpg',
+  dock_image: '/local/narwal-flow-2/dock_station.png',
   robot_image: '/local/narwal-flow-2/robot_unit.jpg',
   ground_floor_image: '/local/narwal-flow-2/gnd_floor.png',
   first_floor_image: '/local/narwal-flow-2/first_floor.png',
   show_camera_map: true,
 };
+
+function normalizeEntityPrefix(rawValue, fallback) {
+  if (typeof rawValue !== 'string') return fallback;
+  const trimmed = rawValue.trim();
+  if (!trimmed) return fallback;
+  // Strip accidental domain prefix if user enters e.g. "vacuum.flow_2"
+  return trimmed.replace(
+    /^(vacuum|sensor|binary_sensor|camera|switch|select|button)\./i,
+    ''
+  );
+}
+
+function escapeHtml(val) {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 class NarwalFlow2Card extends HTMLElement {
   constructor() {
@@ -36,23 +57,48 @@ class NarwalFlow2Card extends HTMLElement {
   }
 
   static getStubConfig() {
-    return { ...DEFAULT_CONFIG };
+    return {
+      type: 'custom:narwal-flow-2-card',
+      name: DEFAULT_CONFIG.name,
+      entity_prefix: DEFAULT_CONFIG.entity_prefix,
+      matter_entity_prefix: DEFAULT_CONFIG.matter_entity_prefix,
+      default_tab: DEFAULT_CONFIG.default_tab,
+      default_floor: DEFAULT_CONFIG.default_floor,
+      ground_floor_image: DEFAULT_CONFIG.ground_floor_image,
+      first_floor_image: DEFAULT_CONFIG.first_floor_image,
+      dnd_schedule: DEFAULT_CONFIG.dnd_schedule,
+      show_camera_map: DEFAULT_CONFIG.show_camera_map,
+    };
   }
 
   setConfig(config) {
-    if (!config) {
-      throw new Error('Invalid configuration for Narwal Flow 2 Card.');
+    const resolved = Array.isArray(config) ? config[0] : config;
+    if (!resolved || typeof resolved !== 'object') {
+      throw new Error('Invalid configuration object for Narwal Flow 2 Card.');
     }
+
     this._config = {
       ...DEFAULT_CONFIG,
-      ...config,
+      ...resolved,
+      entity_prefix: normalizeEntityPrefix(resolved.entity_prefix, DEFAULT_CONFIG.entity_prefix),
+      matter_entity_prefix: normalizeEntityPrefix(
+        resolved.matter_entity_prefix,
+        DEFAULT_CONFIG.matter_entity_prefix
+      ),
     };
+
     if (['sensors', 'map'].includes(this._config.default_tab)) {
       this._activeTab = this._config.default_tab;
+    } else {
+      this._activeTab = 'map';
     }
+
     if (['ground', 'first'].includes(this._config.default_floor)) {
       this._activeFloor = this._config.default_floor;
+    } else {
+      this._activeFloor = 'ground';
     }
+
     this._render();
   }
 
@@ -65,32 +111,46 @@ class NarwalFlow2Card extends HTMLElement {
     return 7;
   }
 
+  getGridOptions() {
+    return {
+      columns: 12,
+      min_columns: 6,
+      rows: 7,
+      min_rows: 5,
+    };
+  }
+
   _entityState(entityId, fallback = 'unavailable') {
     if (!this._hass || !this._hass.states) return fallback;
     const obj = this._hass.states[entityId];
-    return obj ? obj.state : fallback;
+    return obj && obj.state !== undefined && obj.state !== null ? String(obj.state) : fallback;
   }
 
   _entityAttr(entityId, attr, fallback = null) {
     if (!this._hass || !this._hass.states) return fallback;
     const obj = this._hass.states[entityId];
     if (!obj || !obj.attributes) return fallback;
-    return obj.attributes[attr] !== undefined ? obj.attributes[attr] : fallback;
+    return obj.attributes[attr] !== undefined && obj.attributes[attr] !== null
+      ? obj.attributes[attr]
+      : fallback;
   }
 
   _callService(domain, service, serviceData) {
-    if (!this._hass) return;
+    if (!this._hass || typeof this._hass.callService !== 'function') return;
     this._hass.callService(domain, service, serviceData);
   }
 
   _collectTelemetry() {
-    const p = this._config.entity_prefix || 'narwal_flow_2';
-    const mp = this._config.matter_entity_prefix || `${p}_matter`;
+    const p = normalizeEntityPrefix(this._config.entity_prefix, 'narwal_flow_2');
+    const mp = normalizeEntityPrefix(this._config.matter_entity_prefix, `${p}_matter`);
 
     const vacState = this._entityState(`vacuum.${p}`, this._entityState(`vacuum.${mp}`, 'docked'));
     const battery = this._entityState(
       `sensor.${p}_battery`,
-      this._entityState(`sensor.${mp}_battery`, String(this._entityAttr(`vacuum.${p}`, 'battery_level', '100')))
+      this._entityState(
+        `sensor.${mp}_battery`,
+        String(this._entityAttr(`vacuum.${p}`, 'battery_level', '100'))
+      )
     );
     const cleanWater = this._entityState(`sensor.${p}_clean_water_level`, '84');
     const dirtyWater = this._entityState(`sensor.${p}_dirty_water_level`, '18');
@@ -113,10 +173,19 @@ class NarwalFlow2Card extends HTMLElement {
     const disinfectBag = this._entityState(`switch.${p}_dry_and_disinfect_dock_bag`, 'on');
     const disinfectBin = this._entityState(`switch.${p}_dry_and_disinfect_dust_bin`, 'on');
 
-    const matterOpState = this._entityState(`sensor.${mp}_operational_state`, vacState === 'cleaning' ? 'Running' : 'Docked');
-    const matterRunMode = this._entityState(`sensor.${mp}_run_mode`, vacState === 'cleaning' ? 'Cleaning' : 'Idle');
+    const matterOpState = this._entityState(
+      `sensor.${mp}_operational_state`,
+      vacState === 'cleaning' ? 'Running' : 'Docked'
+    );
+    const matterRunMode = this._entityState(
+      `sensor.${mp}_run_mode`,
+      vacState === 'cleaning' ? 'Cleaning' : 'Idle'
+    );
     const matterCleanMode = this._entityState(`sensor.${mp}_clean_mode`, workMode);
-    const matterServiceArea = this._entityState(`sensor.${mp}_service_area`, 'All Ground Floor (6)');
+    const matterServiceArea = this._entityState(
+      `sensor.${mp}_service_area`,
+      'All Ground Floor (6)'
+    );
     const matterError = this._entityState(`sensor.${mp}_operational_error`, 'No error');
 
     const entities = [
@@ -148,6 +217,7 @@ class NarwalFlow2Card extends HTMLElement {
 
     return {
       prefix: p,
+      matterPrefix: mp,
       vacState,
       battery,
       cleanWater,
@@ -168,23 +238,29 @@ class NarwalFlow2Card extends HTMLElement {
   _render() {
     if (!this.shadowRoot) return;
     const data = this._collectTelemetry();
-    const title = this._config.name || 'Narwal Flow 2';
+    const title = escapeHtml(this._config.name || 'Narwal Flow 2');
     const filtered = data.entities.filter((e) =>
       this._sourceFilter === 'all' ? true : e.src === this._sourceFilter
     );
 
-    const statusTitle =
-      data.vacState.charAt(0).toUpperCase() + data.vacState.slice(1).replace(/_/g, ' ');
+    const safeVac = String(data.vacState || 'docked');
+    const statusTitle = escapeHtml(
+      safeVac.charAt(0).toUpperCase() + safeVac.slice(1).replace(/_/g, ' ')
+    );
 
     const mapEntity = `camera.${data.prefix}_map`;
     const liveCameraPic = this._entityAttr(mapEntity, 'entity_picture', null);
-    const floorImg =
+    const floorImg = escapeHtml(
       this._activeFloor === 'first'
-        ? this._config.first_floor_image || liveCameraPic
-        : this._config.ground_floor_image || liveCameraPic;
+        ? this._config.first_floor_image || liveCameraPic || ''
+        : this._config.ground_floor_image || liveCameraPic || ''
+    );
 
-    const hardwareImg =
-      this._hardwareView === 'robot' ? this._config.robot_image : this._config.dock_image;
+    const hardwareImg = escapeHtml(
+      this._hardwareView === 'robot'
+        ? this._config.robot_image || ''
+        : this._config.dock_image || ''
+    );
 
     this.shadowRoot.innerHTML = `
       <style>
@@ -365,6 +441,9 @@ class NarwalFlow2Card extends HTMLElement {
           overflow: hidden;
           background: #2a2c30;
           border: 1px solid rgba(255, 255, 255, 0.1);
+          display: flex;
+          align-items: center;
+          justify-content: center;
         }
         .map-img {
           width: 100%;
@@ -435,38 +514,42 @@ class NarwalFlow2Card extends HTMLElement {
               <div class="kicker">${title} · FW 1.1.3</div>
               <div class="status-row">
                 <span class="status-title">${statusTitle}</span>
-                <span class="battery">${data.battery}%</span>
+                <span class="battery">${escapeHtml(data.battery)}%</span>
               </div>
-              <div class="subtitle">${data.workMode} · ${data.suction} · ${data.currentRoom}</div>
+              <div class="subtitle">${escapeHtml(data.workMode)} · ${escapeHtml(data.suction)} · ${escapeHtml(data.currentRoom)}</div>
 
               <div class="hero-box">
-                <img class="hero-img" src="${hardwareImg}" alt="Narwal Flow 2 Dock and Robot" />
+                ${
+                  hardwareImg
+                    ? `<img class="hero-img" src="${hardwareImg}" alt="Narwal Flow 2 Dock and Robot" onerror="this.style.opacity='0.18'" />`
+                    : ''
+                }
                 ${
                   this._hardwareView === 'dock'
                     ? `<div class="sensor-stack">
                         <div class="tank">
                           <div class="tank-fill" style="width:${Math.max(10, Number(data.cleanWater) || 84)}%; background:rgba(14,165,233,0.42);"></div>
                           <div class="tank-lbl">Clean Water</div>
-                          <div class="tank-val">${data.cleanWater}%</div>
+                          <div class="tank-val">${escapeHtml(data.cleanWater)}%</div>
                         </div>
                         <div class="tank">
                           <div class="tank-fill" style="width:${Math.max(10, Number(data.dirtyWater) || 18)}%; background:rgba(217,119,6,0.44);"></div>
                           <div class="tank-lbl">Dirty Water</div>
-                          <div class="tank-val">${data.dirtyWater}%</div>
+                          <div class="tank-val">${escapeHtml(data.dirtyWater)}%</div>
                         </div>
                         <div class="tank">
                           <div class="tank-fill" style="width:${Math.max(10, Number(data.detergent) || 100)}%; background:rgba(20,184,166,0.40);"></div>
                           <div class="tank-lbl">Detergent</div>
-                          <div class="tank-val">${data.detergent}%</div>
+                          <div class="tank-val">${escapeHtml(data.detergent)}%</div>
                         </div>
                         <div class="tank">
                           <div class="tank-fill" style="width:${Math.max(10, Number(data.dustBag) || 24)}%; background:rgba(168,162,158,0.36);"></div>
                           <div class="tank-lbl">Dust Bag</div>
-                          <div class="tank-val">${data.dustBag}%</div>
+                          <div class="tank-val">${escapeHtml(data.dustBag)}%</div>
                         </div>
                         <div class="tank">
-                          <div class="tank-lbl">Dock · Matter</div>
-                          <div class="tank-val" style="color:#7dd3fc;">${data.dockStatus}</div>
+                          <div class="tank-lbl">Matter</div>
+                          <div class="tank-val" style="color:#7dd3fc;">${escapeHtml(data.dockStatus)}</div>
                         </div>
                       </div>`
                     : ''
@@ -500,16 +583,22 @@ class NarwalFlow2Card extends HTMLElement {
                           <button class="${this._sourceFilter === 'narwal' ? 'active' : ''}" data-filter="narwal">NarwalWS</button>
                         </div>`
                   }
-                  <div class="dnd-chip">${this._config.dnd_schedule}</div>
+                  <div class="dnd-chip">${escapeHtml(this._config.dnd_schedule || '22:00–08:00')}</div>
                 </div>
               </div>
 
               ${
                 this._activeTab === 'map'
-                  ? `<div class="map-frame"><img class="map-img" src="${floorImg}" alt="Narwal Flow 2 ${this._activeFloor} Floor" /></div>
+                  ? `<div class="map-frame">
+                       ${
+                         this._config.show_camera_map !== false && floorImg
+                           ? `<img class="map-img" src="${floorImg}" alt="Narwal Flow 2 ${this._activeFloor} Floor" onerror="this.style.opacity='0.2'" />`
+                           : `<span style="font-size:12px; color:#94a3b8;">Floorplan preview disabled or image missing</span>`
+                       }
+                     </div>
                      <div style="display:flex; justify-content:space-between; font-size:11px; color:#94a3b8;">
                        <span>${this._activeFloor === 'first' ? 'First Floor' : 'Ground Floor'}</span>
-                       <span>Last clean: ${data.cleanArea} m² · ${data.cleanTime} min</span>
+                       <span>Last clean: ${escapeHtml(data.cleanArea)} m² · ${escapeHtml(data.cleanTime)} min</span>
                      </div>`
                   : `<div class="sensor-list">
                       ${filtered
@@ -517,10 +606,10 @@ class NarwalFlow2Card extends HTMLElement {
                           (s) => `
                           <div class="sensor-row">
                             <div>
-                              <div class="sensor-name">${s.label} · <span style="color:${s.src === 'matter' ? '#7dd3fc' : '#6ee7b7'}">${s.src === 'matter' ? 'Matter' : 'NarwalWS'}</span></div>
-                              <div class="sensor-id">${s.id} · ${s.meta}</div>
+                              <div class="sensor-name">${escapeHtml(s.label)} · <span style="color:${s.src === 'matter' ? '#7dd3fc' : '#6ee7b7'}">${s.src === 'matter' ? 'Matter' : 'NarwalWS'}</span></div>
+                              <div class="sensor-id">${escapeHtml(s.id)} · ${escapeHtml(s.meta)}</div>
                             </div>
-                            <div class="sensor-val">${s.val}</div>
+                            <div class="sensor-val">${escapeHtml(s.val)}</div>
                           </div>
                         `
                         )
@@ -536,7 +625,7 @@ class NarwalFlow2Card extends HTMLElement {
             <button class="btn" data-action="stop">Stop</button>
             <button class="btn" data-action="dock">Return to dock</button>
             <button class="btn" data-action="identify">Identify</button>
-            <button class="btn" data-action="docklight">Dock light (${data.dockLight})</button>
+            <button class="btn" data-action="docklight">Dock light (${escapeHtml(data.dockLight)})</button>
             <button class="btn" data-hw="toggle">Show ${this._hardwareView === 'dock' ? 'Robot' : 'Dock'}</button>
           </div>
         </div>
@@ -573,7 +662,7 @@ class NarwalFlow2Card extends HTMLElement {
       el.addEventListener('click', () => {
         const action = el.getAttribute('data-action');
         const p = data.prefix;
-        const mp = this._config.matter_entity_prefix || `${p}_matter`;
+        const mp = data.matterPrefix;
         if (action === 'start') {
           this._callService('vacuum', data.vacState === 'cleaning' ? 'pause' : 'start', {
             entity_id: `vacuum.${p}`,
@@ -599,14 +688,26 @@ class NarwalFlow2Card extends HTMLElement {
 }
 
 class NarwalFlow2CardEditor extends HTMLElement {
+  set hass(hass) {
+    this._hass = hass;
+  }
+
   setConfig(config) {
-    this._config = { ...DEFAULT_CONFIG, ...config };
+    const resolved = Array.isArray(config) ? config[0] : config;
+    this._config = { ...DEFAULT_CONFIG, ...(resolved || {}) };
     this._render();
   }
 
   _emit(key, value) {
     const next = { ...this._config, [key]: value };
-    this.dispatchEvent(new CustomEvent('config-changed', { detail: { config: next } }));
+    this._config = next;
+    this.dispatchEvent(
+      new CustomEvent('config-changed', {
+        detail: { config: next },
+        bubbles: true,
+        composed: true,
+      })
+    );
   }
 
   _render() {
@@ -615,23 +716,23 @@ class NarwalFlow2CardEditor extends HTMLElement {
       <div style="display:flex; flex-direction:column; gap:12px; padding:8px 0;">
         <label style="display:flex; flex-direction:column; gap:4px; font-size:12px;">
           <span>Card Title</span>
-          <input id="nf2-name" type="text" value="${this._config.name || ''}" style="padding:8px; border-radius:6px; border:1px solid #444;" />
+          <input id="nf2-name" type="text" value="${escapeHtml(this._config.name || '')}" style="padding:8px; border-radius:6px; border:1px solid var(--divider-color, #444); background:transparent; color:inherit;" />
         </label>
         <label style="display:flex; flex-direction:column; gap:4px; font-size:12px;">
-          <span>NarwalIntegration Entity Prefix</span>
-          <input id="nf2-prefix" type="text" value="${this._config.entity_prefix || 'narwal_flow_2'}" style="padding:8px; border-radius:6px; border:1px solid #444;" />
+          <span>NarwalIntegration Entity Prefix (without vacuum.)</span>
+          <input id="nf2-prefix" type="text" value="${escapeHtml(this._config.entity_prefix || 'narwal_flow_2')}" style="padding:8px; border-radius:6px; border:1px solid var(--divider-color, #444); background:transparent; color:inherit;" />
         </label>
         <label style="display:flex; flex-direction:column; gap:4px; font-size:12px;">
-          <span>Matter Entity Prefix</span>
-          <input id="nf2-matter" type="text" value="${this._config.matter_entity_prefix || 'narwal_flow_2_matter'}" style="padding:8px; border-radius:6px; border:1px solid #444;" />
+          <span>Matter Entity Prefix (e.g. flow_2 or narwal_flow_2_matter)</span>
+          <input id="nf2-matter" type="text" value="${escapeHtml(this._config.matter_entity_prefix || 'narwal_flow_2_matter')}" style="padding:8px; border-radius:6px; border:1px solid var(--divider-color, #444); background:transparent; color:inherit;" />
         </label>
         <label style="display:flex; flex-direction:column; gap:4px; font-size:12px;">
           <span>Ground Floor Plan Image Path</span>
-          <input id="nf2-gnd" type="text" value="${this._config.ground_floor_image || '/local/narwal-flow-2/gnd_floor.png'}" style="padding:8px; border-radius:6px; border:1px solid #444;" />
+          <input id="nf2-gnd" type="text" value="${escapeHtml(this._config.ground_floor_image || '/local/narwal-flow-2/gnd_floor.png')}" style="padding:8px; border-radius:6px; border:1px solid var(--divider-color, #444); background:transparent; color:inherit;" />
         </label>
         <label style="display:flex; flex-direction:column; gap:4px; font-size:12px;">
           <span>First Floor Plan Image Path</span>
-          <input id="nf2-fst" type="text" value="${this._config.first_floor_image || '/local/narwal-flow-2/first_floor.png'}" style="padding:8px; border-radius:6px; border:1px solid #444;" />
+          <input id="nf2-fst" type="text" value="${escapeHtml(this._config.first_floor_image || '/local/narwal-flow-2/first_floor.png')}" style="padding:8px; border-radius:6px; border:1px solid var(--divider-color, #444); background:transparent; color:inherit;" />
         </label>
       </div>
     `;
@@ -643,15 +744,22 @@ class NarwalFlow2CardEditor extends HTMLElement {
   }
 }
 
-customElements.define('narwal-flow-2-card', NarwalFlow2Card);
-customElements.define('narwal-flow-2-card-editor', NarwalFlow2CardEditor);
+if (!customElements.get('narwal-flow-2-card')) {
+  customElements.define('narwal-flow-2-card', NarwalFlow2Card);
+}
+if (!customElements.get('narwal-flow-2-card-editor')) {
+  customElements.define('narwal-flow-2-card-editor', NarwalFlow2CardEditor);
+}
 
 window.customCards = window.customCards || [];
-window.customCards.push({
-  type: 'narwal-flow-2-card',
-  name: 'Narwal Flow 2 Card',
-  preview: true,
-  description:
-    'Split dashboard card showing Narwal Flow 2 dock and robot on the left with two-floor rooms and Matter/NarwalIntegration telemetry on the right.',
-  documentationURL: 'https://github.com/sjmotew/NarwalIntegration',
-});
+if (!window.customCards.some((card) => card && card.type === 'narwal-flow-2-card')) {
+  window.customCards.push({
+    type: 'narwal-flow-2-card',
+    name: 'Narwal Flow 2 Card',
+    preview: true,
+    description:
+      'Split dashboard card showing Narwal Flow 2 dock and robot on the left with two-floor rooms and Matter/NarwalIntegration telemetry on the right.',
+    documentationURL: 'https://github.com/sjmotew/NarwalIntegration',
+  });
+}
+})();

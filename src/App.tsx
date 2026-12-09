@@ -7,16 +7,21 @@ import {
   Moon,
   Navigation,
   SlidersHorizontal,
+  Zap,
 } from 'lucide-react';
 import {
+  CleaningShortcut,
   ConsumablesState,
+  DriveSpeed,
   FLOOR_DEFINITIONS,
+  FLOORPLAN_ROOMS,
   FloorId,
+  MopHumidity,
   NarwalRobotState,
   SuctionLevel,
   WorkMode,
+  applyShortcut,
   createInitialRobotState,
-  formatActivityHeading,
   formatSuctionLabel,
   formatWorkModeLabel,
   getCurrentRoomName,
@@ -39,12 +44,13 @@ import { NarwalDockRobotHero } from './components/NarwalDockRobotHero';
 import { TwoFloorMapStage } from './components/TwoFloorMapStage';
 import { SensorsTelemetryView } from './components/SensorsTelemetryView';
 import { DriveRemoteView } from './components/DriveRemoteView';
+import { ShortcutsView } from './components/ShortcutsView';
 import { CareMaintenanceView } from './components/CareMaintenanceView';
 import { BottomControlDock } from './components/BottomControlDock';
 import { HaConnectModal } from './components/HaConnectModal';
 
-type RightTab = 'map' | 'sensors' | 'drive' | 'care';
-type MobileSection = 'clean' | 'map' | 'sensors' | 'care';
+type RightTab = 'map' | 'drive' | 'shortcuts' | 'care' | 'sensors';
+type MobileSection = 'clean' | 'map' | 'drive' | 'shortcuts' | 'care' | 'sensors';
 
 export default function App() {
   const [robotState, setRobotState] = useState<NarwalRobotState>(() =>
@@ -52,6 +58,7 @@ export default function App() {
   );
   const [rightTab, setRightTab] = useState<RightTab>('map');
   const [mobileSection, setMobileSection] = useState<MobileSection>('clean');
+  const [customShortcuts, setCustomShortcuts] = useState<CleaningShortcut[]>([]);
 
   const [haConfig, setHaConfig] = useState<HaConnectionConfig>(() =>
     loadSavedHaConfig()
@@ -180,6 +187,12 @@ export default function App() {
     }
   };
 
+  const handleCleanSelected = () => {
+    setRobotState((prev) => startCleaning(prev));
+    const prefix = haConfig.entityPrefix || 'narwal_flow_2';
+    dispatchHaServiceIfConnected('vacuum', 'start', { entity_id: `vacuum.${prefix}` });
+  };
+
   const handleStop = () => {
     setRobotState((prev) => stopRobot(prev));
     const prefix = haConfig.entityPrefix || 'narwal_flow_2';
@@ -238,6 +251,15 @@ export default function App() {
     });
   };
 
+  const handleChangeMopHumidity = (mopHumidity: MopHumidity) => {
+    setRobotState((prev) => ({ ...prev, mopHumidity }));
+    const prefix = haConfig.entityPrefix || 'narwal_flow_2';
+    dispatchHaServiceIfConnected('select', 'select_option', {
+      entity_id: `select.${prefix}_mop_humidity`,
+      option: mopHumidity.charAt(0).toUpperCase() + mopHumidity.slice(1),
+    });
+  };
+
   const handleToggleFreoMind = () => {
     setRobotState((prev) => ({ ...prev, freoMindMode: !prev.freoMindMode }));
   };
@@ -271,6 +293,14 @@ export default function App() {
     }));
   };
 
+  const handleToggleLiveVideo = () => {
+    setRobotState((prev) => ({ ...prev, liveVideoActive: !prev.liveVideoActive }));
+  };
+
+  const handleChangeDriveSpeed = (driveSpeed: DriveSpeed) => {
+    setRobotState((prev) => ({ ...prev, driveSpeed }));
+  };
+
   const handleSpotClean = () => {
     setRobotState((prev) => ({
       ...prev,
@@ -280,6 +310,55 @@ export default function App() {
       currentCleanMinutes: Math.max(1, prev.currentCleanMinutes),
       currentCleanedSqm: Math.max(2, prev.currentCleanedSqm),
     }));
+  };
+
+  const handleRunShortcut = (shortcut: CleaningShortcut) => {
+    setRobotState((prev) => applyShortcut(prev, shortcut));
+    setRightTab('map');
+    setMobileSection(shortcut.stationAction ? 'clean' : 'map');
+    const prefix = haConfig.entityPrefix || 'narwal_flow_2';
+    if (shortcut.stationAction) {
+      const btnMap = {
+        wash_mops: `button.${prefix}_wash_mop`,
+        dry_mops: `button.${prefix}_dry_mop`,
+        empty_bin: `button.${prefix}_empty_dustbin`,
+      };
+      dispatchHaServiceIfConnected('button', 'press', {
+        entity_id: btnMap[shortcut.stationAction],
+      });
+    } else {
+      dispatchHaServiceIfConnected('vacuum', 'start', { entity_id: `vacuum.${prefix}` });
+    }
+  };
+
+  const handleSaveCurrentShortcut = () => {
+    const floorLabel = FLOOR_DEFINITIONS[robotState.activeFloor].label;
+    const selectedRooms = FLOORPLAN_ROOMS.filter((r) =>
+      robotState.selectedRoomIds.includes(r.id)
+    );
+    const roomSummary =
+      selectedRooms.length > 0
+        ? selectedRooms.map((r) => r.name).slice(0, 2).join(' & ') +
+          (selectedRooms.length > 2 ? ` +${selectedRooms.length - 2}` : '')
+        : `All ${floorLabel}`;
+
+    const newShortcut: CleaningShortcut = {
+      id: `custom-${Date.now()}`,
+      name: `${roomSummary} (${formatWorkModeLabel(robotState.workMode)})`,
+      subtitle: `${floorLabel} · ${formatSuctionLabel(robotState.suction)} · ${robotState.mopHumidity} moisture`,
+      floorId: robotState.activeFloor,
+      roomIds: [...robotState.selectedRoomIds],
+      workMode: robotState.workMode,
+      suction: robotState.suction,
+      mopHumidity: robotState.mopHumidity,
+      freoMindMode: robotState.freoMindMode,
+    };
+
+    setCustomShortcuts((prev) => [newShortcut, ...prev]);
+  };
+
+  const handleDeleteShortcut = (id: string) => {
+    setCustomShortcuts((prev) => prev.filter((item) => item.id !== id));
   };
 
   const handleResetConsumable = (key: keyof ConsumablesState) => {
@@ -342,7 +421,7 @@ export default function App() {
     >
       {/* Top 3-Zone Bar */}
       <header className="w-full border-b border-white/[0.08] bg-black/25 backdrop-blur-xl">
-        <div className="max-w-[1380px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-6">
+        <div className="max-w-[1380px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
           {/* Zone 1: Brand Wordmark */}
           <span className="font-display text-base sm:text-lg font-semibold tracking-tight text-white whitespace-nowrap shrink-0">
             Narwal Flow 2
@@ -360,24 +439,39 @@ export default function App() {
             </span>
           </div>
 
-          {/* Zone 3: Single Primary Action */}
-          <button
-            type="button"
-            onClick={() => setHaModalOpen(true)}
-            className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-white/15 bg-white/[0.08] hover:bg-white/[0.14] text-xs font-medium text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5 text-sky-300" />
-            <span>{haConnected ? 'HA Live Connected' : 'HA Connect / YAML'}</span>
-          </button>
+          {/* Zone 3: Mobile Sensors Pill + HA Connect */}
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setMobileSection('sensors')}
+              className={`md:hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                mobileSection === 'sensors'
+                  ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
+                  : 'border-white/15 bg-white/[0.08] text-stone-200'
+              }`}
+            >
+              <Activity className="w-3.5 h-3.5 text-emerald-300" />
+              <span>Sensors</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setHaModalOpen(true)}
+              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-white/15 bg-white/[0.08] hover:bg-white/[0.14] text-xs font-medium text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5 text-sky-300" />
+              <span>{haConnected ? 'HA Live Connected' : 'HA Connect / YAML'}</span>
+            </button>
+          </div>
         </div>
       </header>
 
       {/* Main Content Container */}
       <main className="w-full max-w-[1380px] mx-auto px-4 sm:px-6 pt-5 pb-28 md:pb-8 flex-1 flex flex-col justify-center gap-4">
-        {/* Desktop Floating Apple Liquid Glass Card (Dock & Robot Left + Two-Floor Rooms Right + Bottom Control Pill) */}
+        {/* Desktop Floating Apple Liquid Glass Card (Dock & Robot Left + Two-Floor Rooms/Drive/Shortcuts/Care/Sensors Right + Bottom Control Pill) */}
         <div className="hidden md:flex md:flex-col gap-5 liquid-shell rounded-[32px] border border-white/15 p-5 sm:p-6">
           <div className="grid md:grid-cols-[0.86fr_1.14fr] gap-6 items-stretch">
-            {/* LEFT COLUMN: Narwal Flow 2 Dock with Cutaway Tank Windows & Robot Hero */}
+            {/* LEFT COLUMN: Narwal Flow 2 Dock with Stacked Sensors & Robot Hero */}
             <section aria-label="Narwal Flow 2 dock and robot status" className="flex flex-col">
               <NarwalDockRobotHero
                 state={robotState}
@@ -387,24 +481,24 @@ export default function App() {
               />
             </section>
 
-            {/* RIGHT COLUMN: Single Liquid Glass Panel for Two-Floor Rooms + Sensors / Drive / Care */}
+            {/* RIGHT COLUMN: Map | Drive | Shortcuts | Care | Sensors */}
             <section
-              aria-label="Two-floor rooms and telemetry panel"
+              aria-label="Two-floor rooms, drive, shortcuts, care and telemetry panel"
               className="rounded-[24px] border border-white/15 liquid-panel p-4 sm:p-5 flex flex-col justify-between gap-4"
             >
               {/* Right Panel Top Pill Tabs + DND Schedule */}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div
-                  className="inline-flex items-center p-1 rounded-full bg-black/35 border border-white/12"
+                  className="inline-flex flex-wrap items-center p-1 rounded-full bg-black/35 border border-white/12"
                   role="tablist"
-                  aria-label="Room map and sensor panels"
+                  aria-label="Room map, drive, shortcuts, care and sensor panels"
                 >
                   <button
                     type="button"
                     role="tab"
                     aria-selected={rightTab === 'map'}
                     onClick={() => setRightTab('map')}
-                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       rightTab === 'map'
                         ? 'bg-white/22 text-white shadow-sm'
                         : 'text-stone-300 hover:text-white'
@@ -417,24 +511,9 @@ export default function App() {
                   <button
                     type="button"
                     role="tab"
-                    aria-selected={rightTab === 'sensors'}
-                    onClick={() => setRightTab('sensors')}
-                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                      rightTab === 'sensors'
-                        ? 'bg-white/22 text-white shadow-sm'
-                        : 'text-stone-300 hover:text-white'
-                    }`}
-                  >
-                    <Activity className="w-3.5 h-3.5 text-emerald-300" />
-                    <span>Sensors</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    role="tab"
                     aria-selected={rightTab === 'drive'}
                     onClick={() => setRightTab('drive')}
-                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       rightTab === 'drive'
                         ? 'bg-white/22 text-white shadow-sm'
                         : 'text-stone-300 hover:text-white'
@@ -447,9 +526,24 @@ export default function App() {
                   <button
                     type="button"
                     role="tab"
+                    aria-selected={rightTab === 'shortcuts'}
+                    onClick={() => setRightTab('shortcuts')}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      rightTab === 'shortcuts'
+                        ? 'bg-white/22 text-white shadow-sm'
+                        : 'text-stone-300 hover:text-white'
+                    }`}
+                  >
+                    <Zap className="w-3.5 h-3.5 text-amber-300" />
+                    <span>Shortcuts</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="tab"
                     aria-selected={rightTab === 'care'}
                     onClick={() => setRightTab('care')}
-                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       rightTab === 'care'
                         ? 'bg-white/22 text-white shadow-sm'
                         : 'text-stone-300 hover:text-white'
@@ -457,6 +551,21 @@ export default function App() {
                   >
                     <Heart className="w-3.5 h-3.5" />
                     <span>Care</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={rightTab === 'sensors'}
+                    onClick={() => setRightTab('sensors')}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      rightTab === 'sensors'
+                        ? 'bg-white/22 text-white shadow-sm'
+                        : 'text-stone-300 hover:text-white'
+                    }`}
+                  >
+                    <Activity className="w-3.5 h-3.5 text-emerald-300" />
+                    <span>Sensors</span>
                   </button>
                 </div>
 
@@ -467,7 +576,7 @@ export default function App() {
                   }
                   aria-pressed={robotState.dndEnabled}
                   title="Toggle Do Not Disturb schedule"
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border text-xs font-mono tabular-nums transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-mono tabular-nums transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     robotState.dndEnabled
                       ? 'bg-black/35 border-white/15 text-stone-100 hover:bg-black/50'
                       : 'bg-white/[0.04] border-white/10 text-stone-400 hover:text-stone-200'
@@ -487,11 +596,9 @@ export default function App() {
                     onSwitchFloor={handleSwitchFloor}
                     onToggleRoom={handleToggleRoom}
                     onClearRooms={handleClearRooms}
+                    onCleanSelected={handleCleanSelected}
                     onLocateRobot={handleLocateRobot}
                   />
-                )}
-                {rightTab === 'sensors' && (
-                  <SensorsTelemetryView state={robotState} haConnected={haConnected} />
                 )}
                 {rightTab === 'drive' && (
                   <DriveRemoteView
@@ -499,6 +606,18 @@ export default function App() {
                     onNudgeRobot={handleNudgeRobot}
                     onLocate={handleLocateRobot}
                     onSpotClean={handleSpotClean}
+                    onToggleLiveVideo={handleToggleLiveVideo}
+                    onChangeDriveSpeed={handleChangeDriveSpeed}
+                    onStop={handleStop}
+                  />
+                )}
+                {rightTab === 'shortcuts' && (
+                  <ShortcutsView
+                    state={robotState}
+                    customShortcuts={customShortcuts}
+                    onRunShortcut={handleRunShortcut}
+                    onSaveCurrentShortcut={handleSaveCurrentShortcut}
+                    onDeleteShortcut={handleDeleteShortcut}
                   />
                 )}
                 {rightTab === 'care' && (
@@ -506,7 +625,11 @@ export default function App() {
                     state={robotState}
                     onResetConsumable={handleResetConsumable}
                     onRefillTank={handleRefillTank}
+                    onWashMops={() => handleStationAction('wash_mops')}
                   />
+                )}
+                {rightTab === 'sensors' && (
+                  <SensorsTelemetryView state={robotState} haConnected={haConnected} />
                 )}
               </div>
             </section>
@@ -520,6 +643,7 @@ export default function App() {
             onReturnDock={handleReturnDock}
             onChangeMode={handleChangeMode}
             onChangeSuction={handleChangeSuction}
+            onChangeMopHumidity={handleChangeMopHumidity}
             onToggleFreoMind={handleToggleFreoMind}
           />
         </div>
@@ -541,6 +665,7 @@ export default function App() {
                 onReturnDock={handleReturnDock}
                 onChangeMode={handleChangeMode}
                 onChangeSuction={handleChangeSuction}
+                onChangeMopHumidity={handleChangeMopHumidity}
                 onToggleFreoMind={handleToggleFreoMind}
               />
             </div>
@@ -552,13 +677,34 @@ export default function App() {
               onSwitchFloor={handleSwitchFloor}
               onToggleRoom={handleToggleRoom}
               onClearRooms={handleClearRooms}
+              onCleanSelected={handleCleanSelected}
               onLocateRobot={handleLocateRobot}
             />
           )}
 
-          {mobileSection === 'sensors' && (
+          {mobileSection === 'drive' && (
             <div className="rounded-[24px] border border-white/15 liquid-panel p-4">
-              <SensorsTelemetryView state={robotState} haConnected={haConnected} />
+              <DriveRemoteView
+                state={robotState}
+                onNudgeRobot={handleNudgeRobot}
+                onLocate={handleLocateRobot}
+                onSpotClean={handleSpotClean}
+                onToggleLiveVideo={handleToggleLiveVideo}
+                onChangeDriveSpeed={handleChangeDriveSpeed}
+                onStop={handleStop}
+              />
+            </div>
+          )}
+
+          {mobileSection === 'shortcuts' && (
+            <div className="rounded-[24px] border border-white/15 liquid-panel p-4">
+              <ShortcutsView
+                state={robotState}
+                customShortcuts={customShortcuts}
+                onRunShortcut={handleRunShortcut}
+                onSaveCurrentShortcut={handleSaveCurrentShortcut}
+                onDeleteShortcut={handleDeleteShortcut}
+              />
             </div>
           )}
 
@@ -568,7 +714,14 @@ export default function App() {
                 state={robotState}
                 onResetConsumable={handleResetConsumable}
                 onRefillTank={handleRefillTank}
+                onWashMops={() => handleStationAction('wash_mops')}
               />
+            </div>
+          )}
+
+          {mobileSection === 'sensors' && (
+            <div className="rounded-[24px] border border-white/15 liquid-panel p-4">
+              <SensorsTelemetryView state={robotState} haConnected={haConnected} />
             </div>
           )}
         </div>
@@ -577,7 +730,7 @@ export default function App() {
       {/* Mobile Bottom Liquid Glass Navigation Pill */}
       <nav
         aria-label="Mobile sections"
-        className="md:hidden fixed bottom-3 inset-x-4 z-30 rounded-full border border-white/15 liquid-pill p-1 flex items-center justify-around shadow-2xl"
+        className="md:hidden fixed bottom-3 inset-x-3 z-30 rounded-full border border-white/15 liquid-pill p-1 flex items-center justify-around shadow-2xl"
       >
         <button
           type="button"
@@ -603,13 +756,24 @@ export default function App() {
 
         <button
           type="button"
-          onClick={() => setMobileSection('sensors')}
+          onClick={() => setMobileSection('drive')}
           className={`flex-1 py-1.5 rounded-full flex flex-col items-center gap-0.5 text-[10px] font-medium transition-colors cursor-pointer ${
-            mobileSection === 'sensors' ? 'bg-white/22 text-white' : 'text-stone-300'
+            mobileSection === 'drive' ? 'bg-white/22 text-white' : 'text-stone-300'
           }`}
         >
-          <Activity className="w-3.5 h-3.5" />
-          <span>Sensors</span>
+          <Navigation className="w-3.5 h-3.5" />
+          <span>Drive</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setMobileSection('shortcuts')}
+          className={`flex-1 py-1.5 rounded-full flex flex-col items-center gap-0.5 text-[10px] font-medium transition-colors cursor-pointer ${
+            mobileSection === 'shortcuts' ? 'bg-white/22 text-white' : 'text-stone-300'
+          }`}
+        >
+          <Zap className="w-3.5 h-3.5" />
+          <span>Short</span>
         </button>
 
         <button

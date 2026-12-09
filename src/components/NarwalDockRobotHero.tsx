@@ -135,10 +135,20 @@ export const NarwalDockRobotHero: React.FC<NarwalDockRobotHeroProps> = ({
           <Battery className="w-6 h-6 text-emerald-400 self-center shrink-0 ml-0.5" />
         </div>
 
-        <p className="mt-2 text-xs sm:text-[13px] text-stone-300/90 leading-relaxed">
-          {state.freoMindMode ? 'Freo Mind · ' : ''}
-          {formatWorkModeLabel(state.workMode)} · {formatSuctionLabel(state.suction)} suction ·{' '}
-          <span className="text-stone-100 font-medium whitespace-nowrap">{currentRoom}</span>
+        <p className="mt-2 text-xs sm:text-[13px] text-stone-300/90 leading-relaxed tabular-nums">
+          {state.activity === 'cleaning' ? (
+            <>
+              <span className="text-white font-medium">{currentRoom}</span> ·{' '}
+              {state.taskProgressPct}% · {state.currentCleanedSqm} m² · {state.currentCleanMinutes}{' '}
+              min
+            </>
+          ) : (
+            <>
+              {state.freoMindMode ? 'Freo Mind · ' : ''}
+              {formatWorkModeLabel(state.workMode)} · {formatSuctionLabel(state.suction)} suction ·{' '}
+              <span className="text-stone-100 font-medium whitespace-nowrap">{currentRoom}</span>
+            </>
+          )}
         </p>
       </div>
 

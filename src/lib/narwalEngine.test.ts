@@ -4,6 +4,8 @@ import {
   createInitialRobotState,
   deriveAllSensors,
   filterSensors,
+  DEFAULT_SHORTCUTS,
+  applyShortcut,
   generateHomeAssistantYaml,
   getRoomsForFloor,
   getTankReadoutLabel,
@@ -122,4 +124,23 @@ test('Lovelace YAML generator outputs custom:narwal-flow-2-card config', () => {
   const yaml = generateHomeAssistantYaml('narwal_flow_2');
   assert.ok(yaml.includes('custom:narwal-flow-2-card'));
   assert.ok(yaml.includes('matter_entity_prefix: narwal_flow_2_matter'));
+});
+
+test('applyShortcut switches floor, selects target rooms, sets mode, and tracks completedRoomIds', () => {
+  let state = createInitialRobotState();
+  const kitchenShortcut = DEFAULT_SHORTCUTS[0];
+  state = applyShortcut(state, kitchenShortcut);
+
+  assert.equal(state.activity, 'cleaning');
+  assert.equal(state.activeFloor, kitchenShortcut.floorId);
+  assert.deepEqual(state.selectedRoomIds, kitchenShortcut.roomIds);
+  assert.equal(state.workMode, kitchenShortcut.workMode);
+  assert.equal(state.suction, kitchenShortcut.suction);
+
+  // Step until completion -> all shortcut rooms marked in completedRoomIds
+  for (let i = 0; i < 30; i++) {
+    state = stepRobotSimulation(state);
+    if (state.activity === 'returning' || state.activity === 'docked') break;
+  }
+  assert.deepEqual([...state.completedRoomIds].sort(), [...kitchenShortcut.roomIds].sort());
 });

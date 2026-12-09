@@ -2,6 +2,20 @@ export type FloorId = 'ground' | 'first';
 export type WorkMode = 'sweep' | 'mop' | 'sweep_and_mop' | 'mop_after_sweep';
 export type SuctionLevel = 'quiet' | 'standard' | 'strong' | 'max';
 export type MopHumidity = 'low' | 'normal' | 'high';
+export type DriveSpeed = 'slow' | 'normal';
+
+export interface CleaningShortcut {
+  id: string;
+  name: string;
+  subtitle: string;
+  floorId: FloorId;
+  roomIds: string[];
+  workMode: WorkMode;
+  suction: SuctionLevel;
+  mopHumidity: MopHumidity;
+  freoMindMode: boolean;
+  stationAction?: 'wash_mops' | 'dry_mops' | 'empty_bin';
+}
 
 export type VacuumActivity =
   | 'docked'
@@ -70,6 +84,8 @@ export interface NarwalRobotState {
   suction: SuctionLevel;
   mopHumidity: MopHumidity;
   cleaningPasses: number;
+  driveSpeed: DriveSpeed;
+  liveVideoActive: boolean;
   dndEnabled: boolean;
   dndSchedule: string;
   dockLightOn: boolean;
@@ -78,6 +94,7 @@ export interface NarwalRobotState {
   rebootCount: number;
   uptimeDays: number;
   selectedRoomIds: string[];
+  completedRoomIds: string[];
   activeRoomIndex: number;
   taskProgressPct: number;
   currentCleanMinutes: number;
@@ -313,6 +330,65 @@ export function getRoomsForFloor(floorId: FloorId): RoomDefinition[] {
   return FLOORPLAN_ROOMS.filter((room) => room.floorId === floorId);
 }
 
+export const DEFAULT_SHORTCUTS: CleaningShortcut[] = [
+  {
+    id: 'after_meal_kitchen',
+    name: 'After-Meal Kitchen & Dining',
+    subtitle: 'Ground Floor · Kitchen & Dining · Deep Mop',
+    floorId: 'ground',
+    roomIds: ['gnd_kitchen_dining', 'gnd_living'],
+    workMode: 'mop_after_sweep',
+    suction: 'strong',
+    mopHumidity: 'high',
+    freoMindMode: true,
+  },
+  {
+    id: 'ground_whole_clean',
+    name: 'Whole Ground Floor',
+    subtitle: 'Ground Floor · All 6 rooms · Freo Mind Sweep & Mop',
+    floorId: 'ground',
+    roomIds: [],
+    workMode: 'sweep_and_mop',
+    suction: 'standard',
+    mopHumidity: 'normal',
+    freoMindMode: true,
+  },
+  {
+    id: 'first_floor_quiet',
+    name: 'First Floor Quiet Sweep',
+    subtitle: 'First Floor · Primary Suite & Lounge · Quiet',
+    floorId: 'first',
+    roomIds: ['fst_primary_suite', 'fst_corridor', 'fst_upper_lounge'],
+    workMode: 'sweep',
+    suction: 'quiet',
+    mopHumidity: 'low',
+    freoMindMode: false,
+  },
+  {
+    id: 'quick_foyer_living',
+    name: 'Quick Living & Foyer',
+    subtitle: 'Ground Floor · Entry & Living Room · Fast',
+    floorId: 'ground',
+    roomIds: ['gnd_foyer_utility', 'gnd_living'],
+    workMode: 'sweep',
+    suction: 'standard',
+    mopHumidity: 'low',
+    freoMindMode: false,
+  },
+  {
+    id: 'dock_wash_sanitize',
+    name: 'FlowWash Hot Mop Care',
+    subtitle: 'Base Station · Hot Water Mop Wash Cycle',
+    floorId: 'ground',
+    roomIds: [],
+    workMode: 'sweep_and_mop',
+    suction: 'standard',
+    mopHumidity: 'normal',
+    freoMindMode: true,
+    stationAction: 'wash_mops',
+  },
+];
+
 export function createInitialRobotState(nowIso = '2026-12-08T12:35:00.000Z'): NarwalRobotState {
   return {
     activity: 'docked',
@@ -324,6 +400,8 @@ export function createInitialRobotState(nowIso = '2026-12-08T12:35:00.000Z'): Na
     suction: 'standard',
     mopHumidity: 'normal',
     cleaningPasses: 1,
+    driveSpeed: 'slow',
+    liveVideoActive: false,
     dndEnabled: true,
     dndSchedule: '22:00–08:00',
     dockLightOn: false,
@@ -332,6 +410,7 @@ export function createInitialRobotState(nowIso = '2026-12-08T12:35:00.000Z'): Na
     rebootCount: 31,
     uptimeDays: 3,
     selectedRoomIds: [],
+    completedRoomIds: [],
     activeRoomIndex: 0,
     taskProgressPct: 0,
     currentCleanMinutes: 0,
@@ -462,6 +541,7 @@ export function startCleaning(state: NarwalRobotState, nowIso = new Date().toISO
     activity: 'cleaning',
     robotFloor: targetFloor,
     activeFloor: targetFloor,
+    completedRoomIds: [],
     activeRoomIndex: 0,
     taskProgressPct: 4,
     currentCleanMinutes: 1,
@@ -471,6 +551,49 @@ export function startCleaning(state: NarwalRobotState, nowIso = new Date().toISO
     trail: [{ ...dockStart }, { ...firstWaypoint }],
     errorMessage: null,
     lastUpdatedIso: nowIso,
+  };
+}
+
+export function applyShortcut(
+  state: NarwalRobotState,
+  shortcut: CleaningShortcut,
+  nowIso = new Date().toISOString()
+): NarwalRobotState {
+  const updated: NarwalRobotState = {
+    ...state,
+    activeFloor: shortcut.floorId,
+    selectedRoomIds: [...shortcut.roomIds],
+    workMode: shortcut.workMode,
+    suction: shortcut.suction,
+    mopHumidity: shortcut.mopHumidity,
+    freoMindMode: shortcut.freoMindMode,
+    lastUpdatedIso: nowIso,
+  };
+
+  if (shortcut.stationAction) {
+    return triggerStationAction(updated, shortcut.stationAction, nowIso);
+  }
+
+  // Start cleaning fresh from this shortcut even if previously paused/docked
+  const targetRooms = getTargetRooms(updated);
+  const targetFloor = targetRooms[0]?.floorId ?? shortcut.floorId;
+  const dockStart = FLOOR_DEFINITIONS[targetFloor].dockPos;
+  const firstWaypoint = targetRooms[0]?.waypoints[0] ?? { ...dockStart };
+
+  return {
+    ...updated,
+    activity: 'cleaning',
+    robotFloor: targetFloor,
+    activeFloor: targetFloor,
+    completedRoomIds: [],
+    activeRoomIndex: 0,
+    taskProgressPct: 4,
+    currentCleanMinutes: 1,
+    currentCleanedSqm: 1,
+    stationCycleTicksRemaining: 0,
+    robotPos: { ...firstWaypoint },
+    trail: [{ ...dockStart }, { ...firstWaypoint }],
+    errorMessage: null,
   };
 }
 
@@ -629,11 +752,17 @@ export function stepRobotSimulation(
   const batteryDrain = state.suction === 'max' ? 2 : 1;
   const nextBattery = Math.max(12, state.batteryPct - batteryDrain);
 
+  const newlyCompleted = targetRooms
+    .slice(0, nextRoomIdx)
+    .map((r) => r.id);
+
   if (nextProgress >= 100) {
+    const allDone = targetRooms.map((r) => r.id);
     return {
       ...state,
       activity: 'returning',
       activeRoomIndex: nextRoomIdx,
+      completedRoomIds: allDone,
       taskProgressPct: 100,
       currentCleanMinutes: state.currentCleanMinutes + 1,
       currentCleanedSqm: totalTargetArea,
@@ -652,6 +781,7 @@ export function stepRobotSimulation(
   return {
     ...state,
     activeRoomIndex: nextRoomIdx,
+    completedRoomIds: Array.from(new Set([...state.completedRoomIds, ...newlyCompleted])),
     taskProgressPct: nextProgress,
     currentCleanMinutes: state.currentCleanMinutes + 1,
     currentCleanedSqm: nextCleanedSqm,

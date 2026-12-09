@@ -7,9 +7,12 @@ import {
   EyeOff,
   RotateCcw,
   Hash,
+  Play,
+  X,
 } from 'lucide-react';
 import {
   FLOOR_DEFINITIONS,
+  FLOORPLAN_ROOMS,
   FloorId,
   NarwalRobotState,
   getCurrentRoomName,
@@ -21,6 +24,7 @@ interface TwoFloorMapStageProps {
   onSwitchFloor: (floorId: FloorId) => void;
   onToggleRoom: (roomId: string) => void;
   onClearRooms: () => void;
+  onCleanSelected: () => void;
   onLocateRobot: () => void;
   embedded?: boolean;
 }
@@ -30,6 +34,7 @@ export const TwoFloorMapStage: React.FC<TwoFloorMapStageProps> = ({
   onSwitchFloor,
   onToggleRoom,
   onClearRooms,
+  onCleanSelected,
   onLocateRobot,
   embedded = false,
 }) => {
@@ -40,7 +45,12 @@ export const TwoFloorMapStage: React.FC<TwoFloorMapStageProps> = ({
   const floorDef = FLOOR_DEFINITIONS[state.activeFloor];
   const floorRooms = getRoomsForFloor(state.activeFloor);
   const selectedSet = new Set(state.selectedRoomIds);
+  const completedSet = new Set(state.completedRoomIds);
   const currentRoomName = getCurrentRoomName(state);
+
+  const selectedRoomNames = FLOORPLAN_ROOMS.filter((room) => selectedSet.has(room.id)).map(
+    (room) => room.name
+  );
 
   const isRobotOnVisibleFloor = state.robotFloor === state.activeFloor;
   const showDockOnFloor = state.activeFloor === 'ground';
@@ -143,6 +153,39 @@ export const TwoFloorMapStage: React.FC<TwoFloorMapStageProps> = ({
           }}
         />
 
+        {/* Floating Top-Right Selected Rooms Action Bar (matching dashboard.mp4 frame_04) */}
+        {state.selectedRoomIds.length > 0 && state.activity !== 'cleaning' && (
+          <div className="absolute top-3 right-3 z-30 flex items-center gap-2.5 rounded-full border border-white/20 bg-stone-950/75 backdrop-blur-xl pl-3.5 pr-1.5 py-1.5 shadow-[0_12px_28px_rgba(0,0,0,0.55)] max-w-[calc(100%-24px)]">
+            <div className="min-w-0 leading-tight">
+              <div className="text-[11px] font-semibold text-white tabular-nums">
+                {state.selectedRoomIds.length} room{state.selectedRoomIds.length > 1 ? 's' : ''}
+              </div>
+              <div className="text-[10px] text-stone-300 truncate max-w-[165px]">
+                {selectedRoomNames.join(' · ')}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={onCleanSelected}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-gradient-to-b from-[#2f9cff] to-[#0a6fe0] hover:brightness-110 active:scale-95 text-xs font-semibold text-white shadow-[0_4px_14px_rgba(11,116,229,0.5),inset_0_1px_0_rgba(255,255,255,0.4)] transition-all cursor-pointer shrink-0"
+            >
+              <Play className="w-3 h-3 fill-white" />
+              <span>Clean</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onClearRooms}
+              aria-label="Clear room selection"
+              title="Clear selection"
+              className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 border border-white/10 flex items-center justify-center text-stone-200 hover:text-white transition-colors cursor-pointer shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
         {/* SVG Path Trail */}
         <svg
           viewBox="0 0 100 100"
@@ -206,10 +249,11 @@ export const TwoFloorMapStage: React.FC<TwoFloorMapStageProps> = ({
           </div>
         )}
 
-        {/* Tactile Frosted Cream/White Room Pills (mova-local signature) */}
+        {/* Tactile Frosted Cream/White Room Pills + Active Blue + Completed Green Dot */}
         {showRoomPins &&
           floorRooms.map((room) => {
             const isSelected = selectedSet.has(room.id);
+            const isCompleted = completedSet.has(room.id);
             const isCurrent =
               state.activity === 'cleaning' &&
               isRobotOnVisibleFloor &&
@@ -226,17 +270,23 @@ export const TwoFloorMapStage: React.FC<TwoFloorMapStageProps> = ({
                   left: `${room.pinPos.x}%`,
                   top: `${room.pinPos.y}%`,
                 }}
-                className={`absolute z-20 -translate-x-1/2 -translate-y-1/2 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full border text-[10px] sm:text-[11px] font-semibold backdrop-blur-md transition-all whitespace-nowrap cursor-pointer shadow-[0_4px_12px_rgba(0,0,0,0.35)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+                className={`absolute z-20 -translate-x-1/2 -translate-y-1/2 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full border text-[10px] sm:text-[11px] font-semibold backdrop-blur-md transition-all whitespace-nowrap cursor-pointer shadow-[0_4px_12px_rgba(0,0,0,0.35)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 inline-flex items-center gap-1 ${
                   isCurrent
-                    ? 'bg-sky-500 text-white border-sky-200 shadow-[0_0_18px_rgba(56,189,248,0.55)]'
+                    ? 'bg-[#0b74e5] text-white border-sky-200 shadow-[0_0_18px_rgba(56,189,248,0.6)]'
                     : isSelected
-                      ? 'bg-[#0b74e5] text-white border-sky-200'
+                      ? 'bg-[#0b74e5]/95 text-white border-sky-200'
                       : 'bg-[#f4efe9]/95 text-stone-900 border-white/80 hover:bg-white'
                 }`}
               >
-                {showAreaIds ? `#${room.matterAreaId} ${room.name}` : room.name}
+                {isCompleted && !isCurrent && (
+                  <span
+                    className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"
+                    title="Room cleaned"
+                  />
+                )}
+                <span>{showAreaIds ? `#${room.matterAreaId} ${room.name}` : room.name}</span>
                 <span
-                  className={`ml-1 font-mono text-[9px] sm:text-[10px] tabular-nums ${
+                  className={`font-mono text-[9px] sm:text-[10px] tabular-nums ${
                     isCurrent || isSelected ? 'text-sky-100' : 'text-stone-500'
                   }`}
                 >

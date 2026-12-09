@@ -2,7 +2,10 @@
 # Requires:
 #   1. Narwal Flow 2 paired via Matter (Home Assistant Matter integration)
 #   2. https://github.com/sjmotew/NarwalIntegration (HACS -> Custom Repository -> Integration)
-#   3. narwal-flow-2-card.js added as a Lovelace Dashboard Resource (/hacsfiles/narwal-flow-2-card/narwal-flow-2-card.js)
+#   3. narwal-flow-2-card.js added via HACS or as a Lovelace Resource (/local/narwal-flow-2-card.js)
+#
+# Dock, Robot, and 2-Floor preview images are bundled automatically inside narwal-flow-2-card.js.
+# Uncomment ground_floor_image / first_floor_image below only if overriding with your own custom PNGs.
 
 title: Narwal Flow 2
 views:
@@ -14,10 +17,10 @@ views:
       - type: custom:narwal-flow-2-card
         name: Narwal Flow 2
         entity_prefix: narwal_flow_2
-        matter_entity_prefix: narwal_flow_2_matter
+        matter_entity_prefix: flow_2
         default_tab: map
         default_floor: ground
-        ground_floor_image: /local/narwal-flow-2/gnd_floor.png
-        first_floor_image: /local/narwal-flow-2/first_floor.png
         dnd_schedule: "22:00–08:00"
         show_camera_map: true
+        # ground_floor_image: /local/narwal-flow-2/gnd_floor.png
+        # first_floor_image: /local/narwal-flow-2/first_floor.png

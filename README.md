@@ -70,21 +70,21 @@ A warm Liquid Glass Home Assistant Lovelace card and live telemetry dashboard de
    - **URL**: `/local/narwal-flow-2-card.js`
    - **Resource Type**: `JavaScript Module`
 
-### Step 3: Where & How to Place Images in Home Assistant
+### Step 3: Images Included Automatically (+ Optional Custom Overrides)
 
-Home Assistant automatically serves everything inside `/config/www/` at the URL prefix `/local/`.
+**All four default images** (**Flow 2 Dock**, **Flow 2 Robot**, **Ground Floor**, and **First Floor**) are **bundled directly inside `narwal-flow-2-card.js`**, so installing via **HACS** or copying `narwal-flow-2-card.js` requires **zero manual image uploads**.
 
-1. Create a `narwal-flow-2` folder inside your Home Assistant **`/config/www/`** directory (create `/config/www/` first if it does not exist, using **File Editor**, **Studio Code Server**, **Samba**, or **SSH**):
+If you want to replace the floorplans with custom renders of your own home:
+
+1. Create a folder at **`/config/www/narwal-flow-2/`** in Home Assistant (create `/config/www/` first if needed, then restart Home Assistant once so `/local/` becomes active):
    ```text
    /config/www/narwal-flow-2/
-   ├── dock_station.png    <- from public/assets/aistudio/image_3347ff86.png (Flow 2 Dock)
-   ├── robot_unit.jpg      <- from public/assets/narwal/flow2_robot.jpg (Standalone Flow 2 Robot)
-   ├── gnd_floor.png       <- from public/assets/aistudio/gnd_floor_bfcf8ea3.png (Ground Floor 3D map)
-   └── first_floor.png     <- from public/assets/aistudio/first_floor_ec841718.png (First Floor 3D map)
+   ├── gnd_floor.png       (optional custom Ground Floor render)
+   ├── first_floor.png     (optional custom First Floor render)
+   ├── dock_station.png    (optional custom Dock PNG)
+   └── robot_unit.jpg      (optional custom Robot photo)
    ```
-2. Verify the files are reachable by opening `http://<YOUR_HA_HOST>:8123/local/narwal-flow-2/dock_station.png` in your browser.
-3. If you store the images under different names or folders inside `/config/www/`, pass their `/local/...` paths explicitly via `dock_image`, `robot_image`, `ground_floor_image`, and `first_floor_image` in your card YAML.
-4. Note: If you created `/config/www/` for the very first time, **restart Home Assistant once** so the `/local/` web route becomes active.
+2. Add `ground_floor_image: /local/narwal-flow-2/gnd_floor.png` and `first_floor_image: /local/narwal-flow-2/first_floor.png` to your card YAML. If any `/local/` image is missing or fails to load, the card falls back automatically to the built-in bundled assets (or live `camera.<entity_prefix>_map` when available).
 
 ---
 
@@ -99,8 +99,6 @@ entity_prefix: narwal_flow_2
 matter_entity_prefix: flow_2
 default_tab: map
 default_floor: ground
-ground_floor_image: /local/narwal-flow-2/gnd_floor.png
-first_floor_image: /local/narwal-flow-2/first_floor.png
 dnd_schedule: "22:00–08:00"
 show_camera_map: true
 ```
@@ -110,14 +108,14 @@ show_camera_map: true
 | `name` | `string` | `Narwal Flow 2` | Display title shown in the card header. |
 | `entity_prefix` | `string` | `narwal_flow_2` | Entity prefix created by `sjmotew/NarwalIntegration` (leading `vacuum.` is stripped automatically). |
 | `matter_entity_prefix` | `string` | `narwal_flow_2_matter` | Entity prefix created by Matter RVC (e.g. `flow_2` or `vacuum.flow_2`). |
-| `default_tab` | `string` | `map` | Initial tab (`map`, `sensors`, or `station`). |
+| `default_tab` | `string` | `map` | Initial tab (`map` or `sensors`). |
 | `default_floor` | `string` | `ground` | Initial floor plan shown (`ground` or `first`). |
-| `ground_floor_image` | `string` | `/local/narwal-flow-2/gnd_floor.png` | Hosted `/local/` URL for the Ground Floor render. |
-| `first_floor_image` | `string` | `/local/narwal-flow-2/first_floor.png` | Hosted `/local/` URL for the First Floor render. |
-| `dock_image` | `string` | `/local/narwal-flow-2/dock_station.png` | Hosted `/local/` URL for the Narwal Flow 2 Dock transparent PNG. |
-| `robot_image` | `string` | `/local/narwal-flow-2/robot_unit.jpg` | Hosted `/local/` URL for the standalone Narwal Flow 2 Robot image. |
+| `ground_floor_image` | `string` | Built-in bundled WebP | Optional custom `/local/` URL for the Ground Floor render. |
+| `first_floor_image` | `string` | Built-in bundled WebP | Optional custom `/local/` URL for the First Floor render. |
+| `dock_image` | `string` | Built-in bundled WebP | Optional custom `/local/` URL for the Flow 2 Dock image. |
+| `robot_image` | `string` | Built-in bundled WebP | Optional custom `/local/` URL for the standalone Flow 2 Robot image. |
 | `dnd_schedule` | `string` | `22:00–08:00` | Quiet hours label displayed in the card header. |
-| `show_camera_map` | `boolean` | `true` | Renders floorplan renders / `camera.<entity_prefix>_map` inside the Floors tab. |
+| `show_camera_map` | `boolean` | `true` | Renders floorplan renders / `camera.<entity_prefix>_map` inside the Map tab. |
 
 ---
 

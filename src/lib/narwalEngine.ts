@@ -1439,8 +1439,6 @@ entity_prefix: ${entityPrefix}
 matter_entity_prefix: ${entityPrefix}_matter
 default_tab: map
 default_floor: ground
-ground_floor_image: /local/narwal-flow-2/gnd_floor.png
-first_floor_image: /local/narwal-flow-2/first_floor.png
 dnd_schedule: "22:00–08:00"
 show_camera_map: true`;
 }
